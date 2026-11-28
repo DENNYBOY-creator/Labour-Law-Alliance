@@ -373,6 +373,42 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 #flash{font-size:15px;font-weight:600;padding:14px 18px;transition:opacity .4s;color:var(--ink);border:1px solid var(--green);background:var(--green-bg)}
 #flash.p-red{border-color:var(--red);background:var(--red-bg)}
 .flash-in{animation:rise .45s var(--ease) both}
+/* Files cabinet and case file */
+.cabinet{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.drawer{border-radius:18px;background:var(--glass-2);border:1px solid var(--line-2);box-shadow:var(--shadow);overflow:hidden;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.drawer-h{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--glass-3),transparent)}
+.drawer-code{font:700 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;padding:6px 8px;border-radius:8px;background:var(--accent-soft);color:var(--ink);border:1px solid var(--accent-line)}
+.drawer-name{flex:1;min-width:0;font-weight:700;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer-b{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.folder{display:block;position:relative;text-decoration:none;color:var(--ink);padding-top:14px;transition:transform .2s var(--ease)}
+.folder:hover{transform:translateY(-2px)}
+.folder-tab{position:absolute;top:0;left:12px;padding:3px 10px 5px;border-radius:8px 8px 0 0;background:var(--tint);color:#fff;font:700 11.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.folder-body{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:0 12px 12px 12px;background:var(--glass-3);border:1px solid var(--line);border-top:3px solid var(--tint)}
+.folder:hover .folder-body{border-color:var(--tint)}
+.folder-meta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--muted);margin-top:4px}
+.casefile{position:relative;padding-top:22px}
+.casefile-tab{position:absolute;top:0;left:22px;padding:5px 16px 7px;border-radius:12px 12px 0 0;background:var(--tint);color:#fff;font:800 14px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;box-shadow:0 -4px 14px rgba(0,0,0,.15)}
+.casefile-in{border-radius:4px 22px 22px 22px;border:1px solid var(--line-2);border-top:4px solid var(--tint);background:var(--glass-2);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:var(--shadow);padding:20px 22px}
+.casefile-top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.casefile-actions{display:flex;gap:8px;flex-wrap:wrap}
+.casefile-stats{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-2)}
+.filetag{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 2px;padding:10px 14px;border-radius:14px;background:var(--accent-soft);border:1px solid var(--accent-line)}
+.filetag .btn{margin-left:auto}
+.dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:26px 16px;border:2px dashed var(--line-2);border-radius:16px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
+.dropzone:hover,.dropzone.over{border-color:var(--accent);background:var(--accent-soft)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:6px 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--glass-3);cursor:pointer;font-weight:600;font-size:13px}
+.chip.on{background:var(--accent-soft);border-color:var(--accent)}
+.doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.doc-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--glass-3)}
+.doc-open{display:flex;flex-direction:column;gap:4px;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:var(--ink);min-width:0}
+.doc-open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-ic{font-size:30px;line-height:1}
+.doc-card .btn{align-self:flex-start}
+.tl-group h4{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tl-item{display:flex;gap:12px;align-items:flex-start;padding:9px 4px;border-bottom:1px solid var(--line)}
+.tl-ic{width:28px;flex:0 0 28px;text-align:center;font-size:16px}
+@media (max-width:700px){.cabinet{grid-template-columns:1fr}.casefile-in{padding:16px}}
 </style>
 </head>
 <body>
@@ -437,6 +473,6 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/assets/js/crm.js?v=17"></script>
+<script src="/assets/js/crm.js?v=18"></script>
 </body>
 </html>
