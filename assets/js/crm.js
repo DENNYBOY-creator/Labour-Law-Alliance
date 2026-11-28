@@ -3921,7 +3921,7 @@ function renderNav(cur) {
       '<label class="de-sel">Letterhead <select id="de-lh">' + LETTERHEADS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === state.lh ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="de-sel">Paper <select id="de-paper">' + Object.keys(PAPERS).map(function (k) { return '<option value="' + k + '"' + (k === state.paper ? ' selected' : '') + '>' + PAPERS[k].label + '</option>'; }).join('') + '</select></label>' +
       '<label class="de-sel">Text <select id="de-pt">' + [10, 10.5, 11, 12, 13, 14].map(function (n) { return '<option value="' + n + '"' + (n === state.pt ? ' selected' : '') + '>' + n + ' pt</option>'; }).join('') + '</select></label>' +
-      '<span style="flex:1"></span><button class="btn" data-de="draft">' + (opts.draftId ? 'Save draft' : 'Save as draft') + '</button><button class="btn" data-de="print">Print</button><button class="btn" data-de="pdf">Download PDF</button><button class="btn" data-de="save">Save to file</button><button class="btn" data-de="email">Email as PDF</button><button class="btn" data-de="close" aria-label="Close">✕</button></div>' +
+      '<span style="flex:1"></span><button class="btn" data-de="draft">' + (opts.draftId ? 'Save draft' : 'Save as draft') + '</button><button class="btn" data-de="print">Print</button><button class="btn" data-de="pdf">Download PDF</button><button class="btn" data-de="save">Save to file</button><button class="btn pri" data-de="email">Send letter</button><button class="btn" data-de="close" aria-label="Close">✕</button></div>' +
       '<div class="de-tools">' + btn('undo', '↶', 'Undo') + btn('redo', '↷', 'Redo') + '<span class="sep"></span>' + btn('bold', '<b>B</b>', 'Bold') + btn('italic', '<i>I</i>', 'Italic') + btn('underline', '<u>U</u>', 'Underline') + '<span class="sep"></span>' + btn('formatBlock', 'Heading', 'Heading', 'h2') + btn('formatBlock', 'Title', 'Title', 'h1') + btn('formatBlock', 'Text', 'Normal text', 'p') + '<span class="sep"></span>' + btn('insertUnorderedList', '• List', 'Bulleted list') + btn('insertOrderedList', '1. List', 'Numbered list') + '<span class="sep"></span>' + btn('justifyLeft', '⯇', 'Align left') + btn('justifyCenter', '≡', 'Centre') + btn('justifyRight', '⯈', 'Align right') + btn('justifyFull', '☰', 'Justify') + '<span class="sep"></span>' + btn('date', 'Insert date', "Insert today's date") + btn('removeFormat', 'Clear format', 'Remove formatting') +
       '<label class="check" style="font-weight:400;margin-left:auto"><input type="checkbox" id="de-default"> Use these settings by default</label></div>' +
       '<iframe id="de-frame" title="Document page"></iframe>';
@@ -3982,11 +3982,8 @@ function renderNav(cur) {
           return;
         }
         if (act === 'email') {
-          var to = (ctx.client && ctx.client.email) || '';
           a.disabled = false; a.textContent = label;
-          openForm({ title: 'Email ' + state.title, saveLabel: 'Send', fields: [{ k: 'to', label: 'To', type: 'email', req: true }, { k: 'subject', label: 'Subject', req: true, full: true }, { k: 'msg', label: 'Message', type: 'textarea', full: true }],
-            values: { to: to, subject: (ctx.matter ? (ctx.matter.file_no || ctx.matter.ref) + ' – ' : '') + state.title, msg: 'Dear ' + (((ctx.client && (ctx.client.contact_person || ctx.client.name)) || '').split(' ')[0] || 'Sir/Madam') + ',\n\nPlease find the attached ' + state.title.toLowerCase() + '.\n\nKind regards,\n' + (st.trading_name || 'Labour Law Alliance') },
-            save: async function (d) { $('mmsg').className = 'msg'; $('mmsg').textContent = 'Making the PDF…'; var f3 = await pdf(); $('mmsg').textContent = 'Sending…'; var er = await sendMail({ to: d.to, subject: d.subject, html: mailHtml(state.title, d.msg, ''), text: d.msg, attachments: [f3] }); if (er) return er; remember(); state.dirty = false; setTimeout(function () { toast('Sent to ' + d.to); var b = document.createElement('div'); b.className = 'callout p-green'; b.style.cssText = 'position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:60;font-weight:600'; b.textContent = '✓ ' + state.title + ' emailed to ' + d.to + ' as a PDF.'; document.body.appendChild(b); setTimeout(function () { b.remove(); }, 5000); }, 60); } });
+          sendLetterDialog(state, ctx, pdf, remember, function () { state.dirty = false; }, opts);
           return;
         }
       } catch (er) { flash(er.message || 'Something went wrong.', true); }
@@ -4096,6 +4093,91 @@ function renderNav(cur) {
     if (r.error) return { error: r.error.message };
     S.drafts = (S.drafts || []).filter(function (x) { return x.id !== r.data.id; }).concat([r.data]);
     return { id: r.data.id };
+  }
+
+  /* =====================================================================
+     PHASE 15: Send a letter straight from the editor to anyone
+     ===================================================================== */
+  function deBanner(msg, bad) {
+    var old = document.getElementById('de-banner'); if (old) old.remove();
+    var b = document.createElement('div'); b.id = 'de-banner'; b.setAttribute('role', 'status');
+    b.className = 'callout ' + (bad ? 'p-red' : 'p-green'); b.innerHTML = '<b>' + (bad ? '✕ ' : '✓ ') + '</b>' + esc(msg);
+    document.body.appendChild(b); setTimeout(function () { if (b.parentNode) b.classList.add('out'); }, 6000); setTimeout(function () { b.remove(); }, 6600);
+  }
+  function letterContacts(ctx) {
+    var out = [], seen = {}, add = function (email, name, tag) { email = String(email || '').trim(); if (!email || seen[email.toLowerCase()] || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return; seen[email.toLowerCase()] = 1; out.push({ email: email, name: name || email, tag: tag }); };
+    var m = ctx.matter, c = ctx.client;
+    if (c) add(c.email, c.contact_person || c.name, 'Client');
+    if (m && m.other_party) { var op = S.clients.find(function (x) { return (x.name || '').toLowerCase() === m.other_party.toLowerCase(); }); if (op) add(op.email, op.name, 'Other party'); }
+    if (m && m.commissioner_id) { var cm = byId(S.commissioners || [], m.commissioner_id); if (cm) add(cm.email, cm.name, 'Commissioner'); }
+    if (m && m.assigned_email) add(m.assigned_email, staffName(m.assigned_email), 'Attorney');
+    return out;
+  }
+  function allContacts() {
+    var out = [], seen = {}, add = function (email, name, tag) { email = String(email || '').trim(); if (!email || seen[email.toLowerCase()]) return; seen[email.toLowerCase()] = 1; out.push({ email: email, name: name, tag: tag }); };
+    S.clients.forEach(function (c) { if (!c.anonymised_at) add(c.email, c.name, c.client_code || 'Client'); });
+    S.staff.forEach(function (s) { if (s.active !== false) add(s.email, s.full_name || s.email, 'Staff'); });
+    (S.commissioners || []).forEach(function (c) { add(c.email, c.name, 'Commissioner'); });
+    S.leads.forEach(function (l) { add(l.email, [l.first_name, l.last_name].filter(Boolean).join(' '), 'Enquiry'); });
+    return out;
+  }
+  function addAddr(id, email) {
+    var el = $(id); if (!el) return;
+    var list = el.value.split(/[,;\s]+/).filter(Boolean);
+    if (list.map(function (x) { return x.toLowerCase(); }).indexOf(email.toLowerCase()) < 0) list.push(email);
+    el.value = list.join(', '); el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function sendLetterDialog(state, ctx, pdf, remember, onSent, opts) {
+    var toOther = ['demand', 'wp_offer', 'doc_request', 'ccma_cover'].indexOf((opts || {}).template) >= 0;
+    var st = S.settings || {}, sugg = letterContacts(ctx), all = allContacts();
+    var me = (S.me && S.me.full_name && !needsName()) ? S.me.full_name : (st.trading_name || 'Labour Law Alliance');
+    var first = toOther ? sugg.find(function (x) { return x.tag === 'Other party'; }) : sugg[0], greet = first && first.tag === 'Client' ? (first.name || '').split(' ')[0] : 'Sir/Madam';
+    var canFile = !!(ctx.matter || ctx.client);
+    var chips = sugg.length ? '<div class="full"><span class="meta">Quick add:</span><div class="send-chips">' + sugg.map(function (x) { return '<span class="send-chip"><button type="button" class="chip" data-addto="m-to" data-email="' + esc(x.email) + '" title="Add to To">' + esc(x.tag) + ': ' + esc(x.name) + '</button><button type="button" class="chip cc" data-addto="m-cc" data-email="' + esc(x.email) + '" title="Add to Cc">Cc</button></span>'; }).join('') + '</div></div>' : '';
+    var finder = '<div class="fld full"><label for="send-find">Add from contacts</label><input id="send-find" list="send-dl" placeholder="Type a name or email, then pick it" autocomplete="off"><datalist id="send-dl">' + all.map(function (x) { return '<option value="' + esc(x.email) + '">' + esc(x.name + ' · ' + x.tag) + '</option>'; }).join('') + '</datalist></div>';
+    openForm({
+      title: 'Send “' + state.title + '”', saveLabel: 'Send now',
+      fields: [
+        { k: 'to', label: 'To', req: true, full: true, ph: 'name@example.com, another@example.com' },
+        { k: 'cc', label: 'Cc', full: true, ph: 'Optional' },
+        { k: 'subject', label: 'Subject', req: true, full: true },
+        { k: 'msg', label: 'Message', type: 'textarea', req: true, full: true }
+      ].concat(canFile ? [{ k: 'file', label: 'Save a PDF copy in ' + (ctx.matter ? 'file ' + (ctx.matter.file_no || ctx.matter.ref) : ctx.client.name + '’s documents'), type: 'checkbox', full: true }] : []),
+      values: { to: first ? first.email : '', subject: (ctx.matter ? (ctx.matter.file_no || ctx.matter.ref) + ' – ' : '') + state.title, msg: 'Dear ' + greet + ',\n\nPlease find the attached ' + state.title.replace(/ – .*$/, '').toLowerCase() + '.\n\nKind regards,\n' + me + '\n' + (st.trading_name || 'Labour Law Alliance') + (st.phone ? '\n' + st.phone : ''), file: canFile },
+      extra: chips + finder + '<p class="meta full" style="margin:0">The letter goes as a PDF attachment, on the letterhead and paper you chose, from <b>' + esc(S.mail && S.mail.user ? S.mail.user : 'info@labourlawalliance.co.za') + '</b>. A copy is kept in the Sent folder' + (ctx.matter ? ' and in the file notes' : '') + '.</p>',
+      save: async function (d) {
+        var bad = function (s) { return s.split(/[,;\s]+/).filter(Boolean).filter(function (x) { return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x); }); };
+        var to = d.to.split(/[,;\s]+/).filter(Boolean), cc = (d.cc || '').split(/[,;\s]+/).filter(Boolean);
+        if (!to.length) return 'Add at least one person to send it to.';
+        if (bad(d.to).length) return 'Check this address: ' + bad(d.to)[0];
+        if (bad(d.cc || '').length) return 'Check this Cc address: ' + bad(d.cc)[0];
+        if (to.length > 10) return 'Send to 10 people or fewer at a time.';
+        $('mmsg').className = 'msg'; $('mmsg').textContent = 'Making the PDF…';
+        var f = await pdf();
+        $('mmsg').textContent = 'Sending…';
+        var j = await api('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'send', to: to.join(', '), cc: cc.join(', '), subject: d.subject.trim(), text: d.msg, attachment: { filename: f.filename, content: f.content } }) });
+        if (j.configured === false || (j.error && /not configured|not connected/i.test(j.error))) {
+          var er = await sendMail({ to: to, cc: cc.length ? cc : undefined, subject: d.subject.trim(), html: mailHtml(state.title, d.msg, ''), text: d.msg, attachments: [f] });
+          if (er) return er;
+        } else if (j.error || j.ok !== true) return j.error || 'The letter could not be sent.';
+        var where = '';
+        if (d.file && canFile) {
+          $('mmsg').textContent = 'Saving a copy…';
+          var blob = await (await fetch('data:application/pdf;base64,' + f.content)).blob();
+          var e2 = await storeFile(new File([blob], f.filename, { type: 'application/pdf' }), { folder: 'Correspondence', name: state.title + ' – sent ' + ymd(today()) + '.pdf', matter_id: ctx.matter ? ctx.matter.id : null, client_id: ctx.client ? ctx.client.id : null });
+          where = e2 ? ' (the copy could not be saved: ' + e2 + ')' : ' A PDF copy is in ' + (ctx.matter ? 'file ' + (ctx.matter.file_no || ctx.matter.ref) : ctx.client.name + '’s documents') + '.';
+        }
+        if (ctx.matter) { var n = await sb.from('matter_notes').insert({ matter_id: ctx.matter.id, body: 'Letter sent: ' + state.title + '\nTo: ' + to.join(', ') + (cc.length ? '\nCc: ' + cc.join(', ') : '') + '\nSubject: ' + d.subject.trim() + '\n\n' + d.msg }).select().single(); if (!n.error && S.notes && S.notes[ctx.matter.id]) S.notes[ctx.matter.id].unshift(n.data); }
+        remember();
+        var msg = '“' + state.title + '” sent to ' + to.join(', ') + (cc.length ? ' (cc ' + cc.join(', ') + ')' : '') + '.' + where;
+        setTimeout(function () { deBanner(msg); toast('Letter sent'); }, 60);
+        if (onSent) onSent(msg);
+      }
+    });
+    var body = $('m-msg'); if (body) body.style.minHeight = '200px';
+    var mb = document.querySelector('.modal'); if (mb) mb.addEventListener('click', function (e) { var c = e.target.closest('[data-addto]'); if (!c) return; addAddr(c.dataset.addto, c.dataset.email); c.classList.add('on'); });
+    var fi = $('send-find'); if (fi) fi.addEventListener('change', function () { var v = fi.value.trim(); var hit = all.find(function (x) { return x.email.toLowerCase() === v.toLowerCase(); }); if (hit || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { addAddr('m-to', hit ? hit.email : v); fi.value = ''; } });
+    setTimeout(function () { var t = $('m-to'); if (t && !t.value) t.focus(); }, 50);
   }
 
   /* ----- Shell: popovers, theme, sidebar ----- */
