@@ -3558,6 +3558,170 @@ function renderNav(cur) {
     });
   }
 
+  /* =====================================================================
+     PHASE 11: compose emails inside the CRM, appointment confirmations,
+     clear feedback after actions
+     ===================================================================== */
+  /* A clear green (or red) banner at the top of the page, as well as the small toast */
+  function flash(msg, bad) {
+    toast(msg);
+    var v = $('view'); if (!v) return;
+    var old = document.getElementById('flash'); if (old) old.remove();
+    var d = document.createElement('div'); d.id = 'flash'; d.className = 'callout ' + (bad ? 'p-red' : 'p-green') + ' flash-in'; d.setAttribute('role', 'status');
+    d.innerHTML = '<b>' + (bad ? '✕ ' : '✓ ') + '</b>' + esc(msg);
+    v.insertBefore(d, v.firstChild); window.scrollTo({ top: 0, behavior: 'smooth' });
+    clearTimeout(S.flashT); S.flashT = setTimeout(function () { var x = document.getElementById('flash'); if (x) { x.style.opacity = '0'; setTimeout(function () { x.remove(); }, 400); } }, 9000);
+  }
+
+  /* ----- Email buttons open a compose window in the CRM ----- */
+  phoneLinks = function (phone, email, subject) {
+    var a = [];
+    if (phone) { var digits = phone.replace(/[^\d+]/g, ''); var wa = digits.replace(/^\+/, '').replace(/^0/, '27'); a.push('<a class="btn sm" href="tel:' + esc(digits) + '">Call</a>'); a.push('<a class="btn sm" href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>'); }
+    if (email) a.push('<button type="button" class="btn sm" data-act="compose" data-to="' + esc(email) + '"' + (subject ? ' data-subject="' + esc(subject) + '"' : '') + '>Email</button>');
+    return a.join(' ');
+  };
+  function composeContext() {
+    var h = location.hash, ctx = {};
+    if (h.indexOf('#matter=') === 0) { var m = byId(S.matters, h.slice(8)); if (m) { ctx.matter = m; ctx.client = byId(S.clients, m.client_id); } }
+    else if (h.indexOf('#client=') === 0) { ctx.client = byId(S.clients, h.slice(8)); var om = ctx.client && S.matters.filter(function (x) { return x.client_id === ctx.client.id && x.stage !== 'Closed'; }); if (om && om.length === 1) ctx.matter = om[0]; }
+    return ctx;
+  }
+  function firstName(to, ctx) {
+    var c = ctx.client; if (c && (c.email || '').toLowerCase() === to.toLowerCase()) return (c.contact_person || c.name || '').split(' ')[0];
+    var l = S.leads.find(function (x) { return (x.email || '').toLowerCase() === to.toLowerCase(); }); return l ? l.first_name : '';
+  }
+  var MAIL_TEMPLATES = {
+    blank: ['Blank', function () { return ''; }],
+    docs: ['Ask for documents', function (n) { return 'Please send us the following so we can advise you properly:\n\n• Your employment contract\n• Any letters from your employer (for example the notice of hearing or dismissal letter)\n• Your last three payslips\n\nYou can reply to this email with photos or PDFs.'; }],
+    update: ['Matter update', function (n, ctx) { return 'Here is an update on ' + (ctx.matter ? ctx.matter.title + ' (' + ctx.matter.ref + ')' : 'your matter') + ':\n\n' + (ctx.matter && ctx.matter.next_step ? 'Next step: ' + ctx.matter.next_step + (ctx.matter.next_date ? ' on ' + fmt(ctx.matter.next_date) : '') + '.\n\n' : '') + ''; }],
+    callback: ['Missed call', function () { return 'We tried to call you but could not get through. Please let us know a good time to call you back, or reply with your question.'; }]
+  };
+  function composeBody(key, to, ctx) {
+    var st = S.settings || {}, n = firstName(to, ctx), me = (S.me && S.me.full_name && !needsName()) ? S.me.full_name : (st.trading_name || 'Labour Law Alliance');
+    return 'Dear ' + (n || 'Sir/Madam') + ',\n\n' + MAIL_TEMPLATES[key][1](n, ctx) + '\n\nKind regards,\n' + me + '\n' + (st.trading_name || 'Labour Law Alliance') + (st.phone ? '\n' + st.phone : '');
+  }
+  function compose(to, subject) {
+    var ctx = composeContext(), st = S.settings || {};
+    var defSubject = subject || (ctx.matter ? ctx.matter.ref + ' – ' + ctx.matter.title : 'Labour Law Alliance');
+    openForm({
+      title: 'New email', saveLabel: 'Send',
+      fields: [
+        { k: 'to', label: 'To', type: 'email', req: true },
+        { k: 'cc', label: 'Cc', ph: 'Optional, separate with commas' },
+        { k: 'subject', label: 'Subject', req: true, full: true },
+        { k: 'tpl', label: 'Start from', type: 'select', options: Object.keys(MAIL_TEMPLATES).map(function (k) { return [k, MAIL_TEMPLATES[k][0]]; }) },
+        { k: 'body', label: 'Message', type: 'textarea', req: true, full: true }
+      ],
+      values: { to: to || '', subject: defSubject, tpl: 'blank', body: composeBody('blank', to || '', ctx) },
+      extra: '<p class="meta full" style="margin:0">Sent from <b>' + esc(S.mail && S.mail.user ? S.mail.user : 'info@labourlawalliance.co.za') + '</b>. A copy goes into the info@ Sent folder in Outlook' + (ctx.matter ? ', and into the file notes of ' + esc(ctx.matter.ref) : '') + '. Replies arrive in the CRM Inbox.</p>',
+      save: async function (d) {
+        $('mmsg').className = 'msg'; $('mmsg').textContent = 'Sending…';
+        var j = await api('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'send', to: d.to.trim(), cc: d.cc || '', subject: d.subject.trim(), text: d.body }) });
+        if (j.configured === false) return 'The info@ mailbox is not connected yet (Company settings → Email).';
+        if (j.error || j.ok !== true) return j.error || 'The email could not be sent.';
+        if (ctx.matter) { var n = await sb.from('matter_notes').insert({ matter_id: ctx.matter.id, body: 'Email sent to ' + d.to.trim() + (d.cc ? ' (cc ' + d.cc + ')' : '') + '\nSubject: ' + d.subject.trim() + '\n\n' + d.body }).select().single(); if (!n.error && S.notes && S.notes[ctx.matter.id]) S.notes[ctx.matter.id].unshift(n.data); }
+        setTimeout(function () { flash('Email sent to ' + d.to.trim() + (ctx.matter ? ' and saved to the file notes of ' + ctx.matter.ref : '') + '.'); }, 80);
+      }
+    });
+    var tpl = $('m-tpl'), body = $('m-body'), toEl = $('m-to'); if (body) body.style.minHeight = '260px';
+    if (tpl) tpl.addEventListener('change', function () { body.value = composeBody(tpl.value, toEl.value, ctx); body.focus(); });
+    setTimeout(function () { if (body) { body.focus(); var p = body.value.indexOf('\n\n') + 2; try { body.setSelectionRange(p, p); } catch (e) { /* ignore */ } } }, 50);
+  }
+  P2['compose'] = function (el) { compose(el.dataset.to, el.dataset.subject); };
+
+  /* ----- Appointment confirmations ----- */
+  function apptWhere(a) {
+    var loc = a.location || '';
+    if (/teams|video|online|zoom|meet/i.test(loc)) return 'by video call (we will send you the link before the meeting)';
+    if (/phone|call/i.test(loc)) return 'by phone (we will call you on the number you gave us)';
+    return loc ? 'at ' + loc : '';
+  }
+  function apptWhen(a) { return new Date(a.starts_at).toLocaleString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function apptPerson(a) {
+    var c = byId(S.clients, a.client_id) || (a.matter_id && byId(S.clients, (byId(S.matters, a.matter_id) || {}).client_id)), l = byId(S.leads, a.lead_id);
+    var email = (c && c.email) || (l && l.email) || '', name = (c && (c.contact_person || c.name)) || (l && [l.first_name, l.last_name].filter(Boolean).join(' ')) || '';
+    return { email: email, name: name };
+  }
+  function apptMessage(a, p) {
+    var st = S.settings || {}, where = apptWhere(a), kind = (kindLabel(a.kind) || 'appointment').toLowerCase();
+    return 'Dear ' + ((p.name || '').split(' ')[0] || 'Sir/Madam') + ',\n\nThis confirms your ' + kind + ' with ' + (st.trading_name || 'Labour Law Alliance') + ' on ' + apptWhen(a) + (where ? ' ' + where : '') + '.\n\n' +
+      (a.kind === 'consultation' ? 'Please bring (or email us beforehand) your employment contract, any letters from your employer such as a notice of hearing or dismissal letter, and your last three payslips.\n\n' : '') +
+      'A calendar invite is attached so you can add it to your phone. If you need to change the time, reply to this email' + (st.phone ? ' or call ' + st.phone : '') + '.\n\nKind regards,\n' + (st.trading_name || 'Labour Law Alliance');
+  }
+  function icsFor(a) {
+    var st = S.settings || {}, s = new Date(a.starts_at), e = new Date(s.getTime() + (a.duration_min || 60) * 60000);
+    var f = function (d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); };
+    var x = function (t) { return String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
+    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Labour Law Alliance//CRM//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:appt-' + a.id + '@labourlawalliance.co.za', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(s), 'DTEND:' + f(e), 'SUMMARY:' + x((kindLabel(a.kind) || 'Appointment') + ' with ' + (st.trading_name || 'Labour Law Alliance')), a.location ? 'LOCATION:' + x(a.location) : '', 'DESCRIPTION:' + x('Questions? Call ' + (st.phone || '') + ' or reply to the confirmation email.'), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', 'TRIGGER:-PT2H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+    return btoa(unescape(encodeURIComponent(ics)));
+  }
+  async function sendApptConfirmation(a, to, subject, msg) {
+    var st = S.settings || {};
+    var summary = '<b style="font-size:17px">' + esc(apptWhen(a)) + '</b>' + (apptWhere(a) ? '<br><span style="color:#555">' + esc(apptWhere(a).replace(/^at /, '')) + '</span>' : '');
+    var err = await sendMail({ to: to, subject: subject, html: mailHtml('Appointment confirmed', msg, summary), text: msg, attachments: [{ filename: 'appointment.ics', content: icsFor(a) }] });
+    if (err) return err;
+    var note = (a.notes ? a.notes + '\n' : '') + 'Confirmation emailed to ' + to + ' on ' + fmtDT(new Date().toISOString()) + '.';
+    var r = await sb.from('appointments').update({ notes: note.slice(-2000) }).eq('id', a.id).select().single(); if (!r.error) upsertLocal(S.appts, r.data);
+    return null;
+  }
+  function confirmDialog(a, after) {
+    var p = apptPerson(a), firm = (S.settings || {}).trading_name || 'Labour Law Alliance';
+    var subj = 'Confirmed: your ' + (kindLabel(a.kind) || 'appointment').toLowerCase() + ' on ' + new Date(a.starts_at).toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    openForm({
+      title: 'Confirm appointment', saveLabel: p.email ? 'Confirm and send' : 'Confirm',
+      fields: [{ k: 'send', label: 'Email the client a confirmation with a calendar invite', type: 'checkbox' }, { k: 'to', label: 'Send to', type: 'email' }, { k: 'subject', label: 'Subject', full: true }, { k: 'msg', label: 'Message', type: 'textarea', full: true }],
+      values: { send: !!p.email, to: p.email, subject: subj, msg: apptMessage(a, p) },
+      extra: '<div class="callout full" style="margin:0"><b>' + esc(a.title) + '</b><br>' + esc(apptWhen(a)) + (a.location ? ' · ' + esc(a.location) : '') + (p.email ? '' : '<br><span style="color:var(--amber)">No email address on record for this client, so only the status will change.</span>') + '</div>',
+      save: async function (d) {
+        if (d.send && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((d.to || '').trim())) return 'Enter the client’s email address, or untick sending.';
+        $('mmsg').className = 'msg'; $('mmsg').textContent = 'Confirming…';
+        var r = await sb.from('appointments').update({ status: 'scheduled' }).eq('id', a.id).select().single(); if (r.error) return r.error.message;
+        upsertLocal(S.appts, r.data);
+        var l = a.lead_id && byId(S.leads, a.lead_id);
+        if (l && (l.status === 'new' || l.status === 'contacted')) { var lr = await sb.from('leads').update({ status: 'consultation_booked' }).eq('id', l.id).select().single(); if (!lr.error) upsertLocal(S.leads, lr.data); }
+        var err = null;
+        if (d.send) { $('mmsg').textContent = 'Sending the confirmation…'; err = await sendApptConfirmation(r.data, d.to.trim(), d.subject, d.msg); }
+        render();
+        setTimeout(function () {
+          if (err) flash('Appointment confirmed, but the email was not sent: ' + err, true);
+          else flash('Appointment confirmed for ' + apptWhen(r.data) + (d.send ? '. Confirmation email and calendar invite sent to ' + d.to.trim() + '.' : '.'));
+          if (after) after(r.data);
+        }, 80);
+      }
+    });
+  }
+  P2['confirm-appt'] = function (el) { var a = byId(S.appts, el.dataset.id); if (a) { confirmDialog(a); var m = $('m-msg'); if (m) m.style.minHeight = '240px'; } };
+  P2['appt-send-confirm'] = function (el) { var a = byId(S.appts, el.dataset.id); if (!a) return; $('modal-root').innerHTML = ''; confirmDialog(a); var m = $('m-msg'); if (m) m.style.minHeight = '240px'; };
+
+  /* New or edited appointments: offer to send the confirmation too */
+  editAppt = function (a, preset) {
+    var isNew = !a || !a.id, wasProvisional = a && a.status === 'provisional';
+    var vals = a ? Object.assign({}, a, { starts_at: localInput(a.starts_at) }) : Object.assign({ duration_min: 60, kind: 'consultation', status: 'scheduled' }, preset || {});
+    var who = apptPerson(Object.assign({}, vals, { lead_id: (preset && preset.lead_id) || (a && a.lead_id) }));
+    var fields = apptFields().concat([{ k: '_confirm', label: 'Email the client a confirmation with a calendar invite' + (who.email ? ' (' + who.email + ')' : ''), type: 'checkbox', skip: false, full: true }]);
+    vals._confirm = (isNew || wasProvisional) && !!who.email && ['consultation', 'meeting', 'call', 'ccma', 'court'].indexOf(vals.kind) >= 0;
+    openForm({
+      title: isNew ? 'New appointment' : 'Appointment', fields: fields, values: vals,
+      extra: !isNew && a.status === 'scheduled' && who.email ? '<div class="full"><button type="button" class="btn sm" data-act="appt-send-confirm" data-id="' + a.id + '">Send the confirmation email again</button></div>' : '',
+      save: async function (d) {
+        var send = d._confirm; delete d._confirm;
+        if (preset && preset.lead_id) d.lead_id = preset.lead_id;
+        var r = isNew ? await sb.from('appointments').insert(d).select().single() : await sb.from('appointments').update(d).eq('id', a.id).select().single();
+        if (r.error) return dbErr(r);
+        upsertLocal(S.appts, r.data); S.appts.sort(function (x, y) { return D(x.starts_at) - D(y.starts_at); });
+        if (isNew && preset && preset.lead_id) { var l = byId(S.leads, preset.lead_id); if (l && (l.status === 'new' || l.status === 'contacted')) { var lr = await sb.from('leads').update({ status: 'consultation_booked' }).eq('id', l.id).select().single(); if (!lr.error) upsertLocal(S.leads, lr.data); } }
+        var err = null, p = apptPerson(r.data);
+        if (send && r.data.status === 'scheduled' && p.email) { $('mmsg').className = 'msg'; $('mmsg').textContent = 'Sending the confirmation…'; err = await sendApptConfirmation(r.data, p.email, 'Confirmed: your ' + (kindLabel(r.data.kind) || 'appointment').toLowerCase() + ' on ' + new Date(r.data.starts_at).toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), apptMessage(r.data, p)); }
+        render();
+        setTimeout(function () {
+          if (err) flash((isNew ? 'Appointment booked' : 'Appointment saved') + ', but the confirmation email was not sent: ' + err, true);
+          else flash((isNew ? 'Appointment booked for ' : 'Appointment saved for ') + apptWhen(r.data) + (send && r.data.status === 'scheduled' && p.email ? '. Confirmation and calendar invite emailed to ' + p.email + '.' : '.'));
+        }, 80);
+      },
+      del: isNew ? null : async function () { var r = await sb.from('appointments').delete().eq('id', a.id); if (r.error) return dbErr(r); S.appts = S.appts.filter(function (x) { return x.id !== a.id; }); render(); setTimeout(function () { flash('Appointment deleted.'); }, 80); }
+    });
+  };
+
   /* ----- Shell: popovers, theme, sidebar ----- */
   function popover(html, anchor, cls) {
     closePop();
