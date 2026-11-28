@@ -370,6 +370,9 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .em-sum{margin-top:16px;background:#fefbe8;border:1px solid #f1e7b4;padding:16px;text-align:center;font:14px Arial,sans-serif;color:#1d1d1d}
 @media (max-width:1100px){.split{grid-template-columns:1fr}.slist{position:static;max-height:280px}}
 @media (max-width:700px){.de-foot{flex-wrap:wrap;bottom:8px}.de-foot>span[style]{display:none}#de-foot-sum{width:100%;order:-1}.sdoc-h h1{font-size:19px}.de-row{grid-template-columns:1fr;gap:4px}.de-row>label{padding-top:0}.de-lines thead{display:none}.de-lines tr{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}.de-lines td:first-child{grid-column:1/-1}.lbl2{margin-left:0}}
+#flash{font-size:15px;font-weight:600;padding:14px 18px;transition:opacity .4s;color:var(--ink);border:1px solid var(--green);background:var(--green-bg)}
+#flash.p-red{border-color:var(--red);background:var(--red-bg)}
+.flash-in{animation:rise .45s var(--ease) both}
 </style>
 </head>
 <body>
@@ -434,6 +437,6 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/assets/js/crm.js?v=16"></script>
+<script src="/assets/js/crm.js?v=17"></script>
 </body>
 </html>
