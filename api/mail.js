@@ -127,8 +127,14 @@ if (action === 'save' && req.method === 'POST') {
 
 if (action === 'send' && req.method === 'POST') {
       let b = req.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = {}; } } b = b || {};
-      const to = String(b.to || '').trim(), subject = String(b.subject || '').trim().slice(0, 250), text = String(b.text || '').slice(0, 50000);
-      if (!emailOk(to)) return res.status(400).json({ error: 'Enter a valid email address.' });
+      const toList = String(b.to || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10), to = toList.join(', '), subject = String(b.subject || '').trim().slice(0, 250), text = String(b.text || '').slice(0, 50000);
+      if (!toList.length || !toList.every(emailOk)) return res.status(400).json({ error: 'Check the email addresses in To.' });
+      let att = null;
+      if (b.attachment && b.attachment.content) {
+        const content = String(b.attachment.content).replace(/[^A-Za-z0-9+\/=]/g, '');
+        if (content.length > 4.2e6) return res.status(413).json({ error: 'The attachment is too large to email.' });
+        att = { filename: String(b.attachment.filename || 'document.pdf').replace(/[^\w.\- ]+/g, '').slice(0, 120) || 'document.pdf', content };
+      }
       const cc = String(b.cc || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean).slice(0, 5);
       if (!cc.every(emailOk)) return res.status(400).json({ error: 'Check the email addresses in Cc.' });
       if (!subject || !text.trim()) return res.status(400).json({ error: 'Add a subject and a message.' });
@@ -137,7 +143,7 @@ if (action === 'send' && req.method === 'POST') {
       const from = `Labour Law Alliance <${c.user}>`;
       const headers = {};
       if (b.inReplyTo) { headers['In-Reply-To'] = String(b.inReplyTo).slice(0, 300); headers.References = [].concat(b.references || [], b.inReplyTo).join(' ').slice(0, 2000); }
-      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], cc: cc.length ? cc : undefined, reply_to: c.user, subject, text, headers }) });
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: toList, cc: cc.length ? cc : undefined, reply_to: c.user, subject, text, headers, attachments: att ? [att] : undefined }) });
       if (!r.ok) { console.error('Resend error', r.status, await r.text()); return res.status(502).json({ error: 'The email could not be sent.' }); }
       // File a copy in the mailbox's Sent folder so it shows in Outlook too.
       try {
@@ -145,7 +151,11 @@ if (action === 'send' && req.method === 'POST') {
           const boxes = await cl.list();
           const sent = boxes.find((x) => x.specialUse === '\\Sent') || boxes.find((x) => /^(INBOX\.)?sent( items| messages)?$/i.test(x.path));
           if (!sent) return;
-          const raw = [`From: ${from}`, `To: ${to}`, cc.length ? `Cc: ${cc.join(', ')}` : '', `Subject: ${subject}`, `Date: ${new Date().toUTCString()}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit', headers['In-Reply-To'] ? `In-Reply-To: ${headers['In-Reply-To']}` : '', '', text].filter((l, i) => l !== '' || i > 8).join('\r\n');
+          const bnd = 'lla-' + Date.now().toString(36);
+          const top = [`From: ${from}`, `To: ${to}`, cc.length ? `Cc: ${cc.join(', ')}` : '', `Subject: ${subject}`, `Date: ${new Date().toUTCString()}`, 'MIME-Version: 1.0', headers['In-Reply-To'] ? `In-Reply-To: ${headers['In-Reply-To']}` : ''].filter(Boolean);
+          const raw = att
+            ? top.concat([`Content-Type: multipart/mixed; boundary="${bnd}"`, '', `--${bnd}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit', '', text, `--${bnd}`, `Content-Type: application/pdf; name="${att.filename}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${att.filename}"`, '', att.content.replace(/.{76}/g, '$&\r\n'), `--${bnd}--`, '']).join('\r\n')
+            : top.concat(['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit', '', text]).join('\r\n');
           await cl.append(sent.path, raw, ['\\Seen']);
         });
       } catch (err) { console.error('Could not file in Sent', err); }
