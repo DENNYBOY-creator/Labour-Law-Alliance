@@ -3856,6 +3856,160 @@ function renderNav(cur) {
   var _vm12 = V.matters;
   V.matters = function () { var h = _vm12(); S.matters.forEach(function (m) { if (m.file_no) h = h.split('>' + esc(m.ref) + '<').join('>' + esc(m.file_no) + ' · ' + esc(m.ref) + '<'); }); return h; };
 
+  /* =====================================================================
+     PHASE 13: document editor — every document can be edited, with a choice
+     of letterhead and paper size, before printing, saving or emailing
+     ===================================================================== */
+  var PAPERS = { A4: { w: 210, h: 297, label: 'A4 (210 × 297 mm)', fmt: 'a4' }, Letter: { w: 215.9, h: 279.4, label: 'Letter (8.5 × 11 in)', fmt: 'letter' }, Legal: { w: 215.9, h: 355.6, label: 'Legal (8.5 × 14 in)', fmt: 'legal' } };
+  var LETTERHEADS = [['standard', 'Standard: logo left, details right'], ['formal', 'Formal: centred'], ['bar', 'Brand bar with footer band'], ['plain', 'Plain paper (no letterhead)']];
+  function letterheadHtml(kind) {
+    var st = S.settings || {}, name = st.legal_name || st.trading_name || 'Labour Law Alliance', logo = location.origin + '/assets/images/logo.png?v=2';
+    var lines = [st.address1, st.address2].filter(Boolean).join(', '), contact = [st.phone ? 'Tel ' + st.phone : '', st.whatsapp ? 'WhatsApp ' + st.whatsapp : '', st.email, st.website].filter(Boolean).join(' · ');
+    var reg = [st.reg_no ? 'Reg. no. ' + st.reg_no : '', st.lpc_no ? 'LPC no. ' + st.lpc_no : '', st.vat_registered && st.vat_no ? 'VAT no. ' + st.vat_no : ''].filter(Boolean).join(' · ');
+    if (kind === 'plain') return { head: '', foot: '' };
+    if (kind === 'formal') return { head: '<div class="lh lh-formal" contenteditable="false"><img src="' + logo + '" alt="" width="120"><div class="lh-name">' + esc(name) + '</div><div class="lh-line">' + esc(lines) + '</div><div class="lh-line">' + esc(contact) + '</div></div>', foot: reg ? '<div class="lf lf-formal" contenteditable="false">' + esc(reg) + '</div>' : '' };
+    if (kind === 'bar') return { head: '<div class="lh lh-bar" contenteditable="false"><div class="lh-strip"></div><div class="lh-row"><img src="' + logo + '" alt="" width="140"><div class="lh-det"><b>' + esc(name) + '</b><br>' + esc(lines) + '<br>' + esc(contact) + '</div></div></div>', foot: '<div class="lf lf-bar" contenteditable="false">' + esc([st.document_footer, reg].filter(Boolean).join(' · ') || name) + '</div>' };
+    return { head: '<div class="lh lh-std" contenteditable="false"><img src="' + logo + '" alt="" width="150"><div class="lh-det"><b>' + esc(name) + '</b><br>' + [st.address1, st.address2, st.phone, st.email].filter(Boolean).map(esc).join('<br>') + '</div></div>', foot: reg ? '<div class="lf lf-std" contenteditable="false">' + esc(reg) + '</div>' : '' };
+  }
+  function docCss(paper, pt, forPdf) {
+    var p = PAPERS[paper] || PAPERS.A4;
+    return '@page{size:' + p.w + 'mm ' + p.h + 'mm;margin:16mm 16mm 18mm}' +
+      'html,body{margin:0}body{background:' + (forPdf ? '#fff' : '#dfe3e8') + ';max-width:none!important;padding:0!important}' +
+      '.page{box-sizing:border-box;width:' + p.w + 'mm;min-height:' + (forPdf ? 0 : p.h) + 'mm;margin:' + (forPdf ? '0' : '18px auto 40px') + ';padding:16mm 16mm 18mm;background:#fff;' + (forPdf ? '' : 'box-shadow:0 6px 30px rgba(15,23,42,.18);') + 'font-family:Georgia,"Times New Roman",serif;font-size:' + pt + 'pt;line-height:1.55;color:#1d1d1d;display:flex;flex-direction:column}' +
+      '.content{flex:1;outline:none;min-height:40mm}.content:focus{outline:none}' +
+      '.content h1{font-family:Arial,sans-serif;letter-spacing:2px;font-size:1.45em;color:#16203b;margin:.4em 0 .6em}.content h2{font-family:Arial,sans-serif;font-size:1.1em;margin:1.2em 0 .3em}.content h3{font-family:Arial,sans-serif;font-size:1em}.content p{margin:0 0 .8em}.content table{max-width:100%}.content img{max-width:100%}' +
+      '.content .hd{display:none}' +
+      '.lh{font-family:Arial,sans-serif;color:#444;margin-bottom:9mm}.lh img{display:block;height:auto}' +
+      '.lh-std{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;border-bottom:2px solid #16203b;padding-bottom:4mm;font-size:8.5pt;line-height:1.5}.lh-std .lh-det{text-align:right}.lh-std b{color:#16203b;font-size:10pt}' +
+      '.lh-formal{text-align:center;border-bottom:1px solid #b08d2e;padding-bottom:4mm}.lh-formal img{margin:0 auto 2mm}.lh-name{font-size:12pt;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#16203b}.lh-line{font-size:8.5pt;margin-top:1mm}' +
+      '.lh-bar .lh-strip{height:5px;background:linear-gradient(90deg,#16203b 0%,#349cfc 35%,#d3a728 70%,#fd5d14 100%);margin:-16mm -16mm 6mm}.lh-bar .lh-row{display:flex;justify-content:space-between;gap:20px;align-items:center}.lh-bar .lh-det{text-align:right;font-size:8.5pt;line-height:1.5}.lh-bar b{color:#16203b}' +
+      '.lf{font-family:Arial,sans-serif;font-size:7.5pt;color:#666;margin-top:10mm;padding-top:3mm;border-top:1px solid #ddd;text-align:center}.lf-bar{background:#16203b;color:#c9cfdb;border:0;margin:10mm -16mm -18mm;padding:4mm 16mm}' +
+      '@media print{body{background:#fff}.page{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}.lh-bar .lh-strip{margin:0 0 6mm}.lf-bar{margin:10mm 0 0}}';
+  }
+  /* Takes any generated document and pulls out the editable body (without its own header) */
+  function docContent(html) {
+    var d = new DOMParser().parseFromString(html, 'text/html'), styles = Array.prototype.map.call(d.querySelectorAll('style'), function (s) { return s.textContent; }).join('\n');
+    var title = (d.querySelector('title') || {}).textContent || 'Document';
+    var hd = d.querySelector('.hd'); if (hd) hd.remove();
+    var logo = d.querySelector('img[src*="logo.png"]'); if (logo) { var tr = logo.closest('tr'); if (tr) tr.remove(); else logo.remove(); }
+    Array.prototype.forEach.call(d.querySelectorAll('td[height="8"]'), function (td) { var tr = td.closest('tr'); if (tr) tr.remove(); });
+    var rows = d.querySelectorAll('td[style*="background:#16203b"]'); if (rows.length) { var last = rows[rows.length - 1].closest('tr'); if (last && !last.nextElementSibling) last.remove(); }
+    Array.prototype.forEach.call(d.querySelectorAll('[style]'), function (el) { el.setAttribute('style', el.getAttribute('style').replace(/background:#f1f1f1;?/g, '').replace(/padding:24px 12px/, 'padding:0')); });
+    Array.prototype.forEach.call(d.querySelectorAll('script'), function (s) { s.remove(); });
+    // Older styles target body; keep only rules for the document's own classes
+    styles = styles.replace(/body\s*\{[^}]*\}/g, '').replace(/@media print\{[^}]*\{[^}]*\}\}/g, '');
+    return { title: title, body: d.body.innerHTML, styles: styles };
+  }
+  function docContext(opts) {
+    var h = location.hash, m = null, c = null;
+    if (opts && opts.matter_id) m = byId(S.matters, opts.matter_id);
+    else if (h.indexOf('#matter=') === 0) m = byId(S.matters, h.slice(8)); else if (h.indexOf('#file=') === 0) m = byId(S.matters, h.slice(6));
+    if (opts && opts.client_id) c = byId(S.clients, opts.client_id); else if (m) c = byId(S.clients, m.client_id); else if (h.indexOf('#client=') === 0) c = byId(S.clients, h.slice(8));
+    return { matter: m, client: c };
+  }
+  function openDocEditor(html, opts) {
+    opts = opts || {};
+    var st = S.settings || {}, src = docContent(html), ctx = docContext(opts);
+    var state = { lh: opts.letterhead || st.doc_letterhead || 'standard', paper: st.doc_paper || 'A4', pt: Number(st.doc_font_pt) || 11, dirty: false, title: opts.title || src.title };
+    var old = $('docedit'); if (old) old.remove();
+    var el = document.createElement('div'); el.id = 'docedit'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Edit document');
+    var btn = function (cmd, label, title, arg) { return '<button type="button" class="tb" data-cmd="' + cmd + '"' + (arg ? ' data-arg="' + arg + '"' : '') + ' title="' + title + '">' + label + '</button>'; };
+    el.innerHTML = '<div class="de-bar"><div class="de-title"><b>' + esc(state.title) + '</b><span class="meta">' + esc([ctx.matter ? 'File ' + (ctx.matter.file_no || ctx.matter.ref) : '', ctx.client ? ctx.client.name : ''].filter(Boolean).join(' · ') || 'Click into the page to edit any text') + '</span></div>' +
+      '<label class="de-sel">Letterhead <select id="de-lh">' + LETTERHEADS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === state.lh ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="de-sel">Paper <select id="de-paper">' + Object.keys(PAPERS).map(function (k) { return '<option value="' + k + '"' + (k === state.paper ? ' selected' : '') + '>' + PAPERS[k].label + '</option>'; }).join('') + '</select></label>' +
+      '<label class="de-sel">Text <select id="de-pt">' + [10, 10.5, 11, 12, 13, 14].map(function (n) { return '<option value="' + n + '"' + (n === state.pt ? ' selected' : '') + '>' + n + ' pt</option>'; }).join('') + '</select></label>' +
+      '<span style="flex:1"></span><button class="btn" data-de="print">Print</button><button class="btn" data-de="pdf">Download PDF</button><button class="btn" data-de="save">Save to file</button><button class="btn" data-de="email">Email as PDF</button><button class="btn" data-de="close" aria-label="Close">✕</button></div>' +
+      '<div class="de-tools">' + btn('undo', '↶', 'Undo') + btn('redo', '↷', 'Redo') + '<span class="sep"></span>' + btn('bold', '<b>B</b>', 'Bold') + btn('italic', '<i>I</i>', 'Italic') + btn('underline', '<u>U</u>', 'Underline') + '<span class="sep"></span>' + btn('formatBlock', 'Heading', 'Heading', 'h2') + btn('formatBlock', 'Title', 'Title', 'h1') + btn('formatBlock', 'Text', 'Normal text', 'p') + '<span class="sep"></span>' + btn('insertUnorderedList', '• List', 'Bulleted list') + btn('insertOrderedList', '1. List', 'Numbered list') + '<span class="sep"></span>' + btn('justifyLeft', '⯇', 'Align left') + btn('justifyCenter', '≡', 'Centre') + btn('justifyRight', '⯈', 'Align right') + btn('justifyFull', '☰', 'Justify') + '<span class="sep"></span>' + btn('date', 'Insert date', "Insert today's date") + btn('removeFormat', 'Clear format', 'Remove formatting') +
+      '<label class="check" style="font-weight:400;margin-left:auto"><input type="checkbox" id="de-default"> Use these settings by default</label></div>' +
+      '<iframe id="de-frame" title="Document page"></iframe>';
+    document.body.appendChild(el); document.documentElement.classList.add('de-open');
+    var frame = $('de-frame'), fdoc;
+    var build = function (keepContent) {
+      var lh = letterheadHtml(state.lh), body = keepContent && fdoc && fdoc.querySelector('.content') ? fdoc.querySelector('.content').innerHTML : src.body;
+      frame.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(state.title) + '</title><style>' + src.styles + '\n' + docCss(state.paper, state.pt, false) + '</style></head><body><div class="page">' + lh.head + '<div class="content" contenteditable="true" spellcheck="true">' + body + '</div>' + lh.foot + '</div></body></html>';
+    };
+    frame.onload = function () { fdoc = frame.contentDocument; var ct = fdoc.querySelector('.content'); if (ct) ct.addEventListener('input', function () { state.dirty = true; }); };
+    var fullHtml = function (forPdf) {
+      var lh = letterheadHtml(state.lh), body = fdoc.querySelector('.content').innerHTML;
+      return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(state.title) + '</title><style>' + src.styles + '\n' + docCss(state.paper, state.pt, !!forPdf) + '</style></head><body><div class="page">' + lh.head + '<div class="content">' + body + '</div>' + lh.foot + '</div></body></html>';
+    };
+    var pdf = function () { var p = PAPERS[state.paper]; return makePdf(fullHtml(true), state.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf', { width: Math.round(p.w / 25.4 * 96), format: p.fmt, pageMm: { w: p.w, h: p.h } }); };
+    var close = function () { if (state.dirty && !confirm('Close without saving your changes? Printing or saving keeps them.')) return; el.remove(); document.documentElement.classList.remove('de-open'); };
+    var remember = function () { if ($('de-default') && $('de-default').checked) saveSettings({ doc_letterhead: state.lh, doc_paper: state.paper, doc_font_pt: state.pt }, 'Default letterhead and paper saved'); };
+    el.addEventListener('change', function (e) {
+      if (e.target.id === 'de-lh') { state.lh = e.target.value; build(true); }
+      if (e.target.id === 'de-paper') { state.paper = e.target.value; build(true); }
+      if (e.target.id === 'de-pt') { state.pt = Number(e.target.value); build(true); }
+    });
+    el.addEventListener('mousedown', function (e) { if (e.target.closest('.tb')) e.preventDefault(); });
+    el.addEventListener('click', async function (e) {
+      var t = e.target.closest('.tb');
+      if (t && fdoc) {
+        var ct = fdoc.querySelector('.content'); ct.focus();
+        if (t.dataset.cmd === 'date') fdoc.execCommand('insertText', false, new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }));
+        else fdoc.execCommand(t.dataset.cmd, false, t.dataset.arg ? '<' + t.dataset.arg + '>' : null);
+        state.dirty = true; return;
+      }
+      var a = e.target.closest('[data-de]'); if (!a) return;
+      var act = a.dataset.de;
+      if (act === 'close') return close();
+      if (!fdoc) return;
+      if (act === 'print') {
+        remember();
+        var w = window.open('', '_blank'); if (!w) { flash('Allow pop-ups for this site to print.', true); return; }
+        w.document.open(); w.document.write(fullHtml(false).replace('</body>', '<script>window.onload=function(){setTimeout(function(){window.print()},350)}<\/script></body>')); w.document.close();
+        state.dirty = false; return;
+      }
+      a.disabled = true; var label = a.textContent; a.textContent = 'Working…';
+      try {
+        if (act === 'pdf') { var f = await pdf(); var l = document.createElement('a'); l.href = 'data:application/pdf;base64,' + f.content; l.download = f.filename; document.body.appendChild(l); l.click(); l.remove(); remember(); state.dirty = false; toast('PDF downloaded'); }
+        if (act === 'save') {
+          var f2 = await pdf(), blob = await (await fetch('data:application/pdf;base64,' + f2.content)).blob();
+          var folder = opts.folder || (ctx.matter ? 'Correspondence' : 'General');
+          var err = await storeFile(new File([blob], f2.filename, { type: 'application/pdf' }), { folder: folder, name: state.title + ' – ' + ymd(today()) + '.pdf', matter_id: ctx.matter ? ctx.matter.id : null, client_id: ctx.client ? ctx.client.id : null });
+          if (err) throw new Error(err);
+          remember(); state.dirty = false; el.remove(); document.documentElement.classList.remove('de-open'); render();
+          setTimeout(function () { flash('Saved “' + state.title + '” as a PDF in ' + (ctx.matter ? 'file ' + (ctx.matter.file_no || ctx.matter.ref) : ctx.client ? ctx.client.name + '’s documents' : 'the Document centre') + ' (' + folder + ').'); }, 60);
+          return;
+        }
+        if (act === 'email') {
+          var to = (ctx.client && ctx.client.email) || '';
+          a.disabled = false; a.textContent = label;
+          openForm({ title: 'Email ' + state.title, saveLabel: 'Send', fields: [{ k: 'to', label: 'To', type: 'email', req: true }, { k: 'subject', label: 'Subject', req: true, full: true }, { k: 'msg', label: 'Message', type: 'textarea', full: true }],
+            values: { to: to, subject: (ctx.matter ? (ctx.matter.file_no || ctx.matter.ref) + ' – ' : '') + state.title, msg: 'Dear ' + (((ctx.client && (ctx.client.contact_person || ctx.client.name)) || '').split(' ')[0] || 'Sir/Madam') + ',\n\nPlease find the attached ' + state.title.toLowerCase() + '.\n\nKind regards,\n' + (st.trading_name || 'Labour Law Alliance') },
+            save: async function (d) { $('mmsg').className = 'msg'; $('mmsg').textContent = 'Making the PDF…'; var f3 = await pdf(); $('mmsg').textContent = 'Sending…'; var er = await sendMail({ to: d.to, subject: d.subject, html: mailHtml(state.title, d.msg, ''), text: d.msg, attachments: [f3] }); if (er) return er; remember(); state.dirty = false; setTimeout(function () { toast('Sent to ' + d.to); var b = document.createElement('div'); b.className = 'callout p-green'; b.style.cssText = 'position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:60;font-weight:600'; b.textContent = '✓ ' + state.title + ' emailed to ' + d.to + ' as a PDF.'; document.body.appendChild(b); setTimeout(function () { b.remove(); }, 5000); }, 60); } });
+          return;
+        }
+      } catch (er) { flash(er.message || 'Something went wrong.', true); }
+      a.disabled = false; a.textContent = label;
+    });
+    document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape' && $('docedit') && !document.querySelector('.modal')) { close(); } if (!$('docedit')) document.removeEventListener('keydown', esc2); });
+    build(false);
+  }
+  /* PDFs follow the chosen paper size */
+  var _makePdf = makePdf;
+  makePdf = async function (html, filename, o) {
+    if (!o) return _makePdf(html, filename);
+    await loadPdfLib();
+    var f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + o.width + 'px;height:1400px;border:0;visibility:hidden';
+    f.srcdoc = html; document.body.appendChild(f);
+    try {
+      await new Promise(function (r) { f.onload = r; setTimeout(r, 8000); });
+      var d = f.contentDocument; await Promise.all(Array.prototype.map.call(d.images, function (im) { return im.complete ? 0 : new Promise(function (r) { im.onload = im.onerror = r; }); }));
+      var page = d.querySelector('.page') || d.body, h = Math.ceil(page.getBoundingClientRect().height); f.style.height = (h + 10) + 'px';
+      var canvas = await window.html2canvas(page, { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: o.width, width: o.width, height: h, windowHeight: h + 10 });
+      var pdfDoc = new window.jspdf.jsPDF({ unit: 'mm', format: o.format, orientation: 'portrait', compress: true });
+      var w = o.pageMm.w, pageH = o.pageMm.h, ppm = canvas.width / w, slice = Math.floor(pageH * ppm);
+      for (var y = 0, p = 0; y < canvas.height; y += slice, p++) { var hh = Math.min(slice, canvas.height - y), c = document.createElement('canvas'); c.width = canvas.width; c.height = hh; var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, hh); ctx.drawImage(canvas, 0, y, canvas.width, hh, 0, 0, canvas.width, hh); if (p) pdfDoc.addPage(); pdfDoc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w, hh / ppm); }
+      return { filename: filename, content: pdfDoc.output('datauristring').split(',')[1] };
+    } finally { f.remove(); }
+  };
+  /* Every “Print” in the CRM now opens the editor first */
+  printHtml = function (html, opts) { openDocEditor(html, opts); };
+  P2['ct-print'] = function () { var cv = contractValues(); printHtml(contractHtml(cv.type, cv.v), { client_id: $('ct-client').value || null, matter_id: $('ct-matter').value || null, folder: CONTRACTS[cv.type].folder, title: cv.type + (cv.v.CLIENT && cv.v.CLIENT !== '[Client]' ? ' – ' + cv.v.CLIENT : '') }); };
+  P2['doc-edit'] = function (el) { var k = el.dataset.kind, d = k === 'receipt' ? byId(S.payments, el.dataset.id) : byId(k === 'quote' ? S.quotes : S.invoices, el.dataset.id); if (!d) return; printHtml(k === 'receipt' ? receiptHtml(d) : docHtml(k, d), { matter_id: d.matter_id || null, client_id: d.client_id, folder: k === 'receipt' ? 'General' : 'Client agreements', title: (k === 'quote' ? 'Quote ' : k === 'invoice' ? 'Invoice ' : 'Payment receipt ') + (d.number || '') }); };
+  P2['doc-print'] = P2['doc-edit'];
+
   /* ----- Shell: popovers, theme, sidebar ----- */
   function popover(html, anchor, cls) {
     closePop();
