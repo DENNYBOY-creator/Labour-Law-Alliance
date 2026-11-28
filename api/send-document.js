@@ -1,3 +1,4 @@
+import { withCopy } from './_copy.js';
 // Vercel Serverless Function: lets signed-in CRM staff email a quote, invoice or payment receipt to a client through Resend.
 // Accepts several recipients, Cc, and PDF attachments made in the browser (base64, up to about 3.5 MB in total).
 // The caller must send their Supabase session token; we confirm they are active staff before sending.
@@ -49,7 +50,7 @@ export default async function handler(req, res) {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: CONTACT_FROM, to: toList, cc: ccList.length ? ccList : undefined, bcc: office.length ? office : undefined, reply_to: office[0] || undefined, subject, html, text: text || undefined, attachments }),
+      body: JSON.stringify({ from: CONTACT_FROM, to: toList, cc: ccList.length ? ccList : undefined, bcc: withCopy(office, toList, ccList), reply_to: office[0] || undefined, subject, html, text: text || undefined, attachments }),
     });
     if (!r.ok) { console.error('Resend error', r.status, await r.text()); return res.status(502).json({ error: 'The email could not be sent.' }); }
     return res.status(200).json({ ok: true });

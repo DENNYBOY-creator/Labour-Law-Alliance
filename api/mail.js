@@ -7,6 +7,7 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { randomUUID } from 'node:crypto';
+import { withCopy } from './_copy.js';
 import { denyUnlessStaff, SUPABASE_URL, SUPABASE_KEY } from './_auth.js';
 
 const cfg = () => ({ user: process.env.MAIL_USER, pass: process.env.MAIL_PASS, host: process.env.MAIL_HOST || 'thragg.aserv.co.za', port: Number(process.env.MAIL_PORT) || 993 });
@@ -143,7 +144,7 @@ if (action === 'send' && req.method === 'POST') {
       const from = `Labour Law Alliance <${c.user}>`;
       const headers = {};
       if (b.inReplyTo) { headers['In-Reply-To'] = String(b.inReplyTo).slice(0, 300); headers.References = [].concat(b.references || [], b.inReplyTo).join(' ').slice(0, 2000); }
-      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: toList, cc: cc.length ? cc : undefined, reply_to: c.user, subject, text, headers, attachments: att ? [att] : undefined }) });
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: toList, cc: cc.length ? cc : undefined, bcc: withCopy(null, toList, cc), reply_to: c.user, subject, text, headers, attachments: att ? [att] : undefined }) });
       if (!r.ok) { console.error('Resend error', r.status, await r.text()); return res.status(502).json({ error: 'The email could not be sent.' }); }
       // File a copy in the mailbox's Sent folder so it shows in Outlook too.
       try {

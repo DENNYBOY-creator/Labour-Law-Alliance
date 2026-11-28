@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { classify, hostOf } from './_source.js';
+import { withCopy } from './_copy.js';
 // Vercel Serverless Function: receives both website forms and emails them via Resend (https://resend.com).
 // Required environment variables (Vercel → Project → Settings → Environment Variables):
 //   RESEND_API_KEY   your Resend API key
@@ -106,6 +107,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           from: CONTACT_FROM,
           to: [d.email],
+          bcc: withCopy(null, [d.email]),
           reply_to: office,
           subject: `We've received your ${what} – Labour Law Alliance`,
           html: renderAck({ name: d.first_name, what, form, when: form === 'booking' ? `${d.preferred_date} at ${d.preferred_time}` : '', ref: ref.slice(0, 8).toUpperCase() }),
@@ -124,6 +126,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           from: CONTACT_FROM,
           to: CONTACT_TO.split(',').map((s) => s.trim()),
+          bcc: withCopy(null, CONTACT_TO.split(',').map((s) => s.trim())),
           reply_to: emailOk ? d.email : undefined,
           subject,
           html,

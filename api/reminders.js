@@ -1,3 +1,4 @@
+import { withCopy } from './_copy.js';
 // Vercel Serverless Function, run every morning by Vercel Cron (see vercel.json):
 //  1. emails clients a reminder about tomorrow's confirmed appointments (each one only once),
 //  2. emails the office today's agenda,
@@ -65,7 +66,7 @@ export default async function handler(req, res) {
 
   const office = String(CONTACT_TO || '').split(',').map((s) => s.trim()).filter(Boolean);
   const send = async (to, subject, html, text, replyTo) => {
-    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: CONTACT_FROM, to: [to], reply_to: replyTo, subject, html, text }) });
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: CONTACT_FROM, to: [to], bcc: withCopy(null, [to]), reply_to: replyTo, subject, html, text }) });
     if (!r.ok) console.error('Resend error', r.status, await r.text());
     return r.ok;
   };
