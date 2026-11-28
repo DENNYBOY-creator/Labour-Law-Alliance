@@ -145,12 +145,13 @@
       sb.from('onboarding').select('id,created_at,created_by,token,client_id,matter_id,expires_at,opened_at,completed_at,accepted_name').order('created_at', { ascending: false }),
       sb.from('catalog_items').select('*').order('name'),
       sb.from('doc_shares').select('id,token,kind,doc_id,expires_at,revoked,views,last_viewed_at,response,responded_at,responded_name,response_note').order('created_at', { ascending: false }),
-      sb.from('pipeline_templates').select('*').order('sort')
+      sb.from('pipeline_templates').select('*').order('sort'),
+      sb.from('doc_drafts').select('id,title,template,letterhead,paper,font_pt,client_id,matter_id,created_by,updated_by,created_at,updated_at').order('updated_at', { ascending: false })
     ]);
     var bad = res.find(function (r) { return r.error; });
     if (bad) { $('view').innerHTML = '<div class="callout p-red">Could not load data: ' + esc(bad.error.message) + '</div>'; return false; }
     S.leads = res[0].data; S.clients = res[1].data; S.matters = res[2].data; S.appts = res[3].data; S.deadlines = res[4].data;
-    S.settings = res[5].data; S.staff = res[6].data; S.quotes = res[7].data; S.invoices = res[8].data; S.items = res[9].data; S.payments = res[10].data; S.docs = res[11].data; S.time = res[12].data; S.hearings = res[13].data; S.compliance = res[14].data; S.tasks = res[15].data; S.activity = res[16].data; S.trust = res[17].data; S.retainers = res[18].data; S.commissioners = res[19].data; S.onboarding = res[20].data; S.catalog = res[21].data; S.shares = res[22].data; S.pipes = res[23].data;
+    S.settings = res[5].data; S.staff = res[6].data; S.quotes = res[7].data; S.invoices = res[8].data; S.items = res[9].data; S.payments = res[10].data; S.docs = res[11].data; S.time = res[12].data; S.hearings = res[13].data; S.compliance = res[14].data; S.tasks = res[15].data; S.activity = res[16].data; S.trust = res[17].data; S.retainers = res[18].data; S.commissioners = res[19].data; S.onboarding = res[20].data; S.catalog = res[21].data; S.shares = res[22].data; S.pipes = res[23].data; S.drafts = res[24].data || [];
     S.me = S.staff.find(function (s) { return S.user && (s.email || '').toLowerCase() === (S.user.email || '').toLowerCase(); }) || {};
     return true;
   }
@@ -202,10 +203,12 @@ var NAV = [
   { grp: 'Firm' },
   { id: 'website', label: 'Website', ic: 'globe' },
   { id: 'documents', label: 'Document centre', ic: 'folder' },
+  { id: 'editor', label: 'Document editor', ic: 'pen' },
   { id: 'compliance', label: 'Employer compliance', ic: 'shield', n: function () { return S.compliance.filter(function (c) { return c.status === 'open' && daysLeft(c.due_date) <= 14; }).length; }, hot: true },
   { id: 'settings', label: 'Company settings', ic: 'cog' }
 ];
 var ICONS = {
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   grid: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
@@ -3910,7 +3913,7 @@ function renderNav(cur) {
   function openDocEditor(html, opts) {
     opts = opts || {};
     var st = S.settings || {}, src = docContent(html), ctx = docContext(opts);
-    var state = { lh: opts.letterhead || st.doc_letterhead || 'standard', paper: st.doc_paper || 'A4', pt: Number(st.doc_font_pt) || 11, dirty: false, title: opts.title || src.title };
+    var state = { lh: opts.letterhead || st.doc_letterhead || 'standard', paper: PAPERS[opts.paper] ? opts.paper : (st.doc_paper || 'A4'), pt: Number(opts.pt) || Number(st.doc_font_pt) || 11, dirty: false, title: opts.title || src.title };
     var old = $('docedit'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'docedit'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Edit document');
     var btn = function (cmd, label, title, arg) { return '<button type="button" class="tb" data-cmd="' + cmd + '"' + (arg ? ' data-arg="' + arg + '"' : '') + ' title="' + title + '">' + label + '</button>'; };
@@ -3918,7 +3921,7 @@ function renderNav(cur) {
       '<label class="de-sel">Letterhead <select id="de-lh">' + LETTERHEADS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === state.lh ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="de-sel">Paper <select id="de-paper">' + Object.keys(PAPERS).map(function (k) { return '<option value="' + k + '"' + (k === state.paper ? ' selected' : '') + '>' + PAPERS[k].label + '</option>'; }).join('') + '</select></label>' +
       '<label class="de-sel">Text <select id="de-pt">' + [10, 10.5, 11, 12, 13, 14].map(function (n) { return '<option value="' + n + '"' + (n === state.pt ? ' selected' : '') + '>' + n + ' pt</option>'; }).join('') + '</select></label>' +
-      '<span style="flex:1"></span><button class="btn" data-de="print">Print</button><button class="btn" data-de="pdf">Download PDF</button><button class="btn" data-de="save">Save to file</button><button class="btn" data-de="email">Email as PDF</button><button class="btn" data-de="close" aria-label="Close">✕</button></div>' +
+      '<span style="flex:1"></span><button class="btn" data-de="draft">' + (opts.draftId ? 'Save draft' : 'Save as draft') + '</button><button class="btn" data-de="print">Print</button><button class="btn" data-de="pdf">Download PDF</button><button class="btn" data-de="save">Save to file</button><button class="btn" data-de="email">Email as PDF</button><button class="btn" data-de="close" aria-label="Close">✕</button></div>' +
       '<div class="de-tools">' + btn('undo', '↶', 'Undo') + btn('redo', '↷', 'Redo') + '<span class="sep"></span>' + btn('bold', '<b>B</b>', 'Bold') + btn('italic', '<i>I</i>', 'Italic') + btn('underline', '<u>U</u>', 'Underline') + '<span class="sep"></span>' + btn('formatBlock', 'Heading', 'Heading', 'h2') + btn('formatBlock', 'Title', 'Title', 'h1') + btn('formatBlock', 'Text', 'Normal text', 'p') + '<span class="sep"></span>' + btn('insertUnorderedList', '• List', 'Bulleted list') + btn('insertOrderedList', '1. List', 'Numbered list') + '<span class="sep"></span>' + btn('justifyLeft', '⯇', 'Align left') + btn('justifyCenter', '≡', 'Centre') + btn('justifyRight', '⯈', 'Align right') + btn('justifyFull', '☰', 'Justify') + '<span class="sep"></span>' + btn('date', 'Insert date', "Insert today's date") + btn('removeFormat', 'Clear format', 'Remove formatting') +
       '<label class="check" style="font-weight:400;margin-left:auto"><input type="checkbox" id="de-default"> Use these settings by default</label></div>' +
       '<iframe id="de-frame" title="Document page"></iframe>';
@@ -3930,11 +3933,11 @@ function renderNav(cur) {
     };
     frame.onload = function () { fdoc = frame.contentDocument; var ct = fdoc.querySelector('.content'); if (ct) ct.addEventListener('input', function () { state.dirty = true; }); };
     var fullHtml = function (forPdf) {
-      var lh = letterheadHtml(state.lh), body = fdoc.querySelector('.content').innerHTML;
+      var lh = letterheadHtml(state.lh), body = fdoc.querySelector('.content').innerHTML.replace(/<\/?mark[^>]*>/g, '');
       return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(state.title) + '</title><style>' + src.styles + '\n' + docCss(state.paper, state.pt, !!forPdf) + '</style></head><body><div class="page">' + lh.head + '<div class="content">' + body + '</div>' + lh.foot + '</div></body></html>';
     };
     var pdf = function () { var p = PAPERS[state.paper]; return makePdf(fullHtml(true), state.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf', { width: Math.round(p.w / 25.4 * 96), format: p.fmt, pageMm: { w: p.w, h: p.h } }); };
-    var close = function () { if (state.dirty && !confirm('Close without saving your changes? Printing or saving keeps them.')) return; el.remove(); document.documentElement.classList.remove('de-open'); };
+    var close = function () { if (state.dirty && !confirm('Close without saving your changes? Printing or saving keeps them.')) return; el.remove(); document.documentElement.classList.remove('de-open'); if (current() === 'editor') render(); };
     var remember = function () { if ($('de-default') && $('de-default').checked) saveSettings({ doc_letterhead: state.lh, doc_paper: state.paper, doc_font_pt: state.pt }, 'Default letterhead and paper saved'); };
     el.addEventListener('change', function (e) {
       if (e.target.id === 'de-lh') { state.lh = e.target.value; build(true); }
@@ -3962,6 +3965,12 @@ function renderNav(cur) {
       }
       a.disabled = true; var label = a.textContent; a.textContent = 'Working…';
       try {
+        if (act === 'draft') {
+          var dr = await saveDraft(opts, state, src, fdoc.querySelector('.content').innerHTML, ctx);
+          if (dr.error) throw new Error(dr.error);
+          opts.draftId = dr.id; state.dirty = false; a.disabled = false; a.textContent = 'Save draft';
+          flash('Draft “' + state.title + '” saved. Find it under Document editor → Drafts.'); return;
+        }
         if (act === 'pdf') { var f = await pdf(); var l = document.createElement('a'); l.href = 'data:application/pdf;base64,' + f.content; l.download = f.filename; document.body.appendChild(l); l.click(); l.remove(); remember(); state.dirty = false; toast('PDF downloaded'); }
         if (act === 'save') {
           var f2 = await pdf(), blob = await (await fetch('data:application/pdf;base64,' + f2.content)).blob();
@@ -4009,6 +4018,85 @@ function renderNav(cur) {
   P2['ct-print'] = function () { var cv = contractValues(); printHtml(contractHtml(cv.type, cv.v), { client_id: $('ct-client').value || null, matter_id: $('ct-matter').value || null, folder: CONTRACTS[cv.type].folder, title: cv.type + (cv.v.CLIENT && cv.v.CLIENT !== '[Client]' ? ' – ' + cv.v.CLIENT : '') }); };
   P2['doc-edit'] = function (el) { var k = el.dataset.kind, d = k === 'receipt' ? byId(S.payments, el.dataset.id) : byId(k === 'quote' ? S.quotes : S.invoices, el.dataset.id); if (!d) return; printHtml(k === 'receipt' ? receiptHtml(d) : docHtml(k, d), { matter_id: d.matter_id || null, client_id: d.client_id, folder: k === 'receipt' ? 'General' : 'Client agreements', title: (k === 'quote' ? 'Quote ' : k === 'invoice' ? 'Invoice ' : 'Payment receipt ') + (d.number || '') }); };
   P2['doc-print'] = P2['doc-edit'];
+
+  /* =====================================================================
+     PHASE 14: Document editor tab — start letters and agreements from
+     templates, fill in client and matter details, keep drafts
+     ===================================================================== */
+  function edValues(cid, mid) {
+    var st = S.settings || {}, m = byId(S.matters, mid) || {}, c = byId(S.clients, cid || m.client_id) || {};
+    var who = S.staff.find(function (s) { return s.email === (m.assigned_email || (S.me && S.me.email)); }) || S.me || {};
+    var f = function (x, ph) { return x ? esc(x) : '<mark>[' + ph + ']</mark>'; };
+    return {
+      DATE: esc(new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })), FIRM: esc(st.legal_name || st.trading_name || 'Labour Law Alliance'), PHONE: f(st.phone, 'phone'),
+      CLIENT: f(c.name, 'Client name'), NAME: f(((c.contact_person || c.name || '').split(' ')[0]), 'Name'), ADDRESS: f(c.address && c.address.replace(/\n/g, '<br>'), 'Address'), EMAIL: f(c.email, 'Email'),
+      FILE: f(m.file_no || m.ref, 'File number'), CASE: f(m.case_no, 'Case number'), OTHER: f(m.other_party, 'Other party'), MATTER: f(m.title, 'Matter'), FORUM: f(m.forum, 'Forum'),
+      ATTORNEY: f(who.full_name && !/labour law alliance/i.test(who.full_name) ? who.full_name : '', 'Attorney name')
+    };
+  }
+  function letterFrame(v, re, paras, closing, toOther) {
+    var to = toOther ? '<p>' + v.OTHER + '<br><mark>[Address]</mark><br><mark>[Email]</mark></p><p><b>Our ref:</b> ' + v.FILE + '</p><p>Dear Sir/Madam,</p>' : '<p>' + v.CLIENT + '<br>' + v.ADDRESS + '<br>' + v.EMAIL + '</p><p><b>Our ref:</b> ' + v.FILE + '</p><p>Dear ' + v.NAME + ',</p>';
+    return '<p>' + v.DATE + '</p>' + to + '<p><b>RE: ' + re + '</b></p>' + paras.map(function (p) { return '<p>' + p + '</p>'; }).join('') + '<p>' + (closing || 'Yours faithfully,') + '</p><p><br>' + v.ATTORNEY + '<br>' + v.FIRM + '</p>';
+  }
+  var ED_LETTERS = {
+    blank: { name: 'Blank letter', ic: '✉️', d: 'Your letterhead with the date, addressee and reference ready.', body: function (v) { return letterFrame(v, v.MATTER, ['<mark>[Write your letter here.]</mark>']); } },
+    client_update: { name: 'Update to client', ic: '📣', d: 'Progress on the matter and the next step.', body: function (v) { return letterFrame(v, v.MATTER, ['We write to update you on your matter.', '<b>Where things stand:</b> <mark>[summary of what has happened]</mark>.', '<b>Next step:</b> <mark>[next step and date]</mark>.', 'Please contact us on ' + v.PHONE + ' if you have any questions, quoting our reference ' + v.FILE + '.'], 'Kind regards,'); } },
+    demand: { name: 'Letter of demand to employer', ic: '⚠️', d: 'Demand for unpaid wages, leave pay or other amounts owed.', body: function (v) { return letterFrame(v, 'LETTER OF DEMAND: ' + v.OTHER, ['We act for ' + v.CLIENT + ', your former employee.', 'Our client is owed the following amounts, which remain unpaid: <mark>[e.g. salary for October 2026: R ___; leave pay for ___ days: R ___; notice pay: R ___]</mark>, a total of <mark>[R ___]</mark>.', 'These amounts are due in terms of the Basic Conditions of Employment Act 75 of 1997 and our client’s contract of employment.', 'We demand payment of the full amount into our client’s bank account within <b>7 (seven) days</b> of this letter. If payment is not made, we have instructions to refer the matter to the CCMA or the Department of Employment and Labour without further notice, and to claim interest and costs.', 'Please direct all correspondence on this matter to our offices, quoting our reference ' + v.FILE + '.'], null, true); } },
+    wp_offer: { name: 'Without prejudice settlement offer', ic: '🤝', d: 'Settlement proposal to the other side, without prejudice.', body: function (v) { return '<p><b>WITHOUT PREJUDICE</b></p>' + letterFrame(v, v.MATTER + (v.CASE.indexOf('mark') < 0 ? ' · CASE ' + v.CASE : ''), ['We refer to the above dispute, in which we act for ' + v.CLIENT + '.', 'To avoid the cost and delay of further proceedings, and without admitting liability, our client proposes to settle the dispute on these terms: <mark>[e.g. payment of R ___ within 14 days, a neutral reference, withdrawal of the referral]</mark>.', 'This offer remains open until <mark>[date]</mark>, after which it lapses.', 'This letter is written without prejudice to our client’s rights and may not be placed before the CCMA, a bargaining council or any court.'], null, true); } },
+    doc_request: { name: 'Request for documents', ic: '📂', d: 'Ask the employer for the personnel file and records.', body: function (v) { return letterFrame(v, 'REQUEST FOR RECORDS: ' + v.CLIENT, ['We act for ' + v.CLIENT + ' in connection with ' + v.MATTER + '.', 'Please provide copies of the following within 10 days: <mark>[the contract of employment; the disciplinary record; minutes and the outcome of the disciplinary hearing; payslips for the last 12 months; leave records]</mark>.', 'If you do not provide the records voluntarily, our client reserves the right to request them in terms of the Promotion of Access to Information Act 2 of 2000.'], null, true); } },
+    ccma_cover: { name: 'Cover letter: CCMA referral', ic: '⚖️', d: 'Serves the LRA Form 7.11 referral on the employer.', body: function (v) { return letterFrame(v, 'REFERRAL OF DISPUTE TO THE ' + (v.FORUM.indexOf('mark') < 0 ? v.FORUM.toUpperCase() : 'CCMA') + ': ' + v.CLIENT + ' / ' + v.OTHER, ['We act for ' + v.CLIENT + '.', 'Please find enclosed a copy of the referral (LRA Form 7.11) of our client’s dispute, which is served on you in terms of the rules. The referral has been filed with <mark>[the CCMA / bargaining council]</mark>.', 'You will be notified of the date of the conciliation meeting. We invite you to contact us before then if you wish to discuss resolving the dispute.'], null, true); } },
+    suspension: { name: 'Precautionary suspension (employer)', ic: '⏸️', d: 'Suspends an employee on full pay pending an investigation.', body: function (v) { return '<h1>NOTICE OF PRECAUTIONARY SUSPENSION</h1><p>' + v.DATE + '</p><p><b>To:</b> <mark>[Employee name]</mark><br><b>From:</b> ' + v.CLIENT + '</p><p>You are suspended on full pay with effect from <mark>[date]</mark> while the employer investigates allegations of <mark>[brief description of the alleged misconduct]</mark>.</p><p>This suspension is a precautionary measure and not a disciplinary sanction. It does not mean that a finding has been made against you. You were given an opportunity to respond before this decision was taken.</p><p>While suspended you must not come to the workplace or contact witnesses without permission, and you must remain available during working hours.</p><p>The suspension will be reviewed if the investigation is not complete within <mark>[30]</mark> days.</p><p><br>Signed for ' + v.CLIENT + '<br>Date:</p>'; } },
+    final_warning: { name: 'Final written warning (employer)', ic: '🛑', d: 'Records a final written warning after a hearing.', body: function (v) { return '<h1>FINAL WRITTEN WARNING</h1><p>' + v.DATE + '</p><p><b>Employee:</b> <mark>[Employee name]</mark><br><b>Employer:</b> ' + v.CLIENT + '</p><p>Following the disciplinary hearing held on <mark>[date]</mark>, you were found guilty of <mark>[misconduct]</mark>.</p><p>You are given a <b>final written warning</b>, valid for <mark>[12]</mark> months from the date of this letter. Any further misconduct of a similar nature during this period may lead to your dismissal.</p><p>You may appeal against this sanction in writing within <mark>[5]</mark> working days.</p><p><br>Signed for ' + v.CLIENT + '<br>Date:</p><p>Received by the employee:<br>Date:</p>'; } },
+    retrench_notice: { name: 'Notice of termination: operational requirements', ic: '📉', d: 'Final notice after a s189 consultation.', body: function (v) { return '<h1>NOTICE OF TERMINATION OF EMPLOYMENT</h1><p>' + v.DATE + '</p><p><b>Employee:</b> <mark>[Employee name]</mark><br><b>Employer:</b> ' + v.CLIENT + '</p><p>Following the consultation process in terms of section 189 of the Labour Relations Act 66 of 1995, which began on <mark>[date]</mark>, the employer has decided to terminate your employment for operational requirements.</p><p>Your last working day will be <mark>[date]</mark>. You will be paid <mark>[notice pay]</mark>, severance pay of one week’s remuneration for each completed year of service (<mark>[R ___]</mark>), and any leave due.</p><p>You may refer a dispute about the fairness of your dismissal to the CCMA or the Labour Court within the time limits in the Act.</p><p><br>Signed for ' + v.CLIENT + '<br>Date:</p>'; } }
+  };
+  function edOpenTemplate(key, cid, mid, title) {
+    var v = edValues(cid, mid), html, name;
+    if (ED_LETTERS[key]) { name = ED_LETTERS[key].name; html = '<!doctype html><html><head><title>' + esc(title || name) + '</title></head><body>' + ED_LETTERS[key].body(v) + '</body></html>'; }
+    else if (CONTRACTS[key]) {
+      var c = byId(S.clients, cid) || {}, m = byId(S.matters, mid) || {}, st = S.settings || {}, vals = { FIRM: st.legal_name || st.trading_name || 'Labour Law Alliance', CLIENT: c.name || '[Client]', MATTER: m.title ? m.title + ' (' + (m.file_no || m.ref) + ')' : '[matter]', ATTORNEY: m.attorney || '[attorney]' };
+      CONTRACTS[key].fields.forEach(function (f) { vals[f] = f === 'Case number' && m.case_no ? m.case_no : f === 'Employer' && c.kind === 'employer' ? c.name : f === 'Employee' && c.kind === 'individual' ? c.name : '[' + f + ']'; });
+      var emp = CONTRACTS[key].fields.indexOf('Employer') >= 0; vals.SIGN1 = emp ? vals.Employer : vals.CLIENT; vals.SIGN2 = emp ? vals.Employee : vals.FIRM;
+      name = key; html = contractHtml(key, vals).replace(/\[([^\]<>]{1,40})\]/g, '<mark>[$1]</mark>');
+    } else return;
+    openDocEditor(html, { title: title || (name + (cid && byId(S.clients, cid) ? ' – ' + byId(S.clients, cid).name : '')), client_id: cid || null, matter_id: mid || null, template: key, folder: CONTRACTS[key] ? CONTRACTS[key].folder : 'Correspondence' });
+  }
+  V.editor = function () {
+    var sel = S.ui.ed || {}, cid = sel.client || '', mid = sel.matter || '';
+    var ms = S.matters.filter(function (m) { return !cid || m.client_id === cid; });
+    var drafts = (S.drafts || []).slice().sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : -1; });
+    var card = function (key, name, ic, d) { return '<button class="ed-card" data-act="ed-template" data-key="' + esc(key) + '"><span class="ed-ic">' + ic + '</span><b>' + esc(name) + '</b><span class="meta">' + esc(d) + '</span></button>'; };
+    return head('Firm', 'Document editor', 'Write letters and agreements on your letterhead. Pick a template, choose the client and matter to fill in their details, then edit every word. Highlighted text still needs your input.', '<button class="btn pri" data-act="ed-template" data-key="blank">New blank letter</button>') +
+      '<div class="panel"><div class="hd"><h2>Fill in details for</h2><span class="meta">Optional. Leave blank to fill in by hand.</span></div><div class="f" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' +
+      '<div class="fld"><label for="ed-client">Client</label><select id="ed-client"><option value="">No client</option>' + S.clients.filter(function (c) { return !c.anonymised_at; }).map(function (c) { return '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + esc((c.client_code ? c.client_code + ' · ' : '') + c.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label for="ed-matter">Matter / file</label><select id="ed-matter"><option value="">No matter</option>' + ms.map(function (m) { return '<option value="' + m.id + '"' + (m.id === mid ? ' selected' : '') + '>' + esc((m.file_no || m.ref) + ' · ' + m.title) + '</option>'; }).join('') + '</select></div></div></div>' +
+      '<div class="panel"><div class="hd"><h2>Letters</h2></div><div class="ed-grid">' + Object.keys(ED_LETTERS).map(function (k) { var t = ED_LETTERS[k]; return card(k, t.name, t.ic, t.d); }).join('') + '</div></div>' +
+      '<div class="panel"><div class="hd"><h2>Agreements and contracts</h2></div><div class="ed-grid">' + Object.keys(CONTRACTS).map(function (k) { return card(k, k, '📜', 'Saved to ' + CONTRACTS[k].folder + ' when you save it to the file.'); }).join('') + '</div></div>' +
+      '<div class="panel"><div class="hd"><h2>Drafts</h2><span class="meta">Use “Save draft” in the editor to keep working on a document later.</span></div><div class="tbl"><table><tr><th>Document</th><th>Client / file</th><th>Layout</th><th>Last edited</th><th></th></tr>' +
+      (drafts.map(function (d) { var m = byId(S.matters, d.matter_id), c = byId(S.clients, d.client_id); return '<tr class="click" data-act="ed-open" data-id="' + d.id + '"><td><b>' + esc(d.title) + '</b></td><td>' + esc([c ? c.name : '', m ? (m.file_no || m.ref) : ''].filter(Boolean).join(' · ') || '—') + '</td><td class="meta">' + esc((LETTERHEADS.find(function (x) { return x[0] === d.letterhead; }) || [0, d.letterhead])[1].split(':')[0] + ' · ' + d.paper) + '</td><td class="mono">' + fmtDT(d.updated_at) + '<div class="meta">' + esc(staffName(d.updated_by || d.created_by)) + '</div></td><td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="ed-open" data-id="' + d.id + '">Open</button> <button class="btn sm danger" data-act="ed-del" data-id="' + d.id + '">Delete</button></td></tr>'; }).join('') || '<tr><td colspan="5">' + empty('No drafts yet.') + '</td></tr>') + '</table></div></div>' +
+      '<p class="meta">Finished documents saved with “Save to file” are stored as PDFs in the client’s file (Files) and the Document centre.</p>';
+  };
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'ed-client') { S.ui.ed = { client: e.target.value, matter: '' }; var one = S.matters.filter(function (m) { return m.client_id === e.target.value && m.stage !== 'Closed'; }); if (one.length === 1) S.ui.ed.matter = one[0].id; render(); }
+    if (e.target.id === 'ed-matter') { var m = byId(S.matters, e.target.value); S.ui.ed = { client: m ? m.client_id : ((S.ui.ed || {}).client || ''), matter: e.target.value }; render(); }
+  });
+  P2['ed-template'] = function (el) { var s = S.ui.ed || {}; edOpenTemplate(el.dataset.key, s.client || null, s.matter || null); };
+  P2['ed-open'] = async function (el) {
+    var r = await sb.from('doc_drafts').select('*').eq('id', el.dataset.id).single(); if (r.error) { flash(r.error.message, true); return; }
+    var d = r.data;
+    openDocEditor('<!doctype html><html><head><title>' + esc(d.title) + '</title><style>' + (d.styles || '') + '</style></head><body>' + d.body_html + '</body></html>', { draftId: d.id, title: d.title, letterhead: d.letterhead, paper: d.paper, pt: d.font_pt, client_id: d.client_id, matter_id: d.matter_id, template: d.template });
+  };
+  P2['ed-del'] = async function (el) {
+    if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Click again'; return; }
+    var r = await sb.from('doc_drafts').delete().eq('id', el.dataset.id); if (r.error) { flash(r.error.message, true); return; }
+    S.drafts = (S.drafts || []).filter(function (x) { return x.id !== el.dataset.id; }); render(); setTimeout(function () { flash('Draft deleted.'); }, 60);
+  };
+  async function saveDraft(opts, state, src, body, ctx) {
+    var row = { title: state.title.slice(0, 200), template: opts.template || null, body_html: body, styles: (src.styles || '').slice(0, 20000), letterhead: state.lh, paper: state.paper, font_pt: state.pt, client_id: ctx.client ? ctx.client.id : null, matter_id: ctx.matter ? ctx.matter.id : null, updated_by: S.user && S.user.email, updated_at: new Date().toISOString() };
+    var r = opts.draftId ? await sb.from('doc_drafts').update(row).eq('id', opts.draftId).select('id,title,template,letterhead,paper,font_pt,client_id,matter_id,created_by,updated_by,created_at,updated_at').single() : await sb.from('doc_drafts').insert(row).select('id,title,template,letterhead,paper,font_pt,client_id,matter_id,created_by,updated_by,created_at,updated_at').single();
+    if (r.error) return { error: r.error.message };
+    S.drafts = (S.drafts || []).filter(function (x) { return x.id !== r.data.id; }).concat([r.data]);
+    return { id: r.data.id };
+  }
 
   /* ----- Shell: popovers, theme, sidebar ----- */
   function popover(html, anchor, cls) {
