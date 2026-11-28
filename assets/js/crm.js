@@ -194,6 +194,7 @@ var NAV = [
   { id: 'matters', label: 'Matters', ic: 'brief', n: function () { return S.matters.filter(function (m) { return m.stage !== 'Closed'; }).length; } },
   { id: 'hearings', label: 'Hearings', ic: 'gavel', n: function () { return S.hearings.filter(function (h) { return h.status === 'scheduled' && h.starts_at && daysLeft(h.starts_at) >= 0 && daysLeft(h.starts_at) <= 7; }).length; } },
   { id: 'clients', label: 'Clients', ic: 'users' },
+  { id: 'files', label: 'Files', ic: 'folder' },
   { id: 'commissioners', label: 'Commissioners', ic: 'gavel' },
   { grp: 'Money' },
   { id: 'quotes', label: 'Quotes & invoices', ic: 'doc', n: function () { return S.invoices.filter(function (i) { return invState(i).key === 'overdue'; }).length; }, hot: true },
@@ -1684,7 +1685,7 @@ function renderNav(cur) {
     if (S.mail.state === 'unconfigured') return '<p class="meta">Connect the info@ mailbox (Company settings → Email) to see this matter’s emails here.</p>';
     if (!terms.length) return '<p class="meta">Add a case number to the matter so its emails can be found.</p>';
     var c = cache[m.id];
-    if (!c) { cache[m.id] = { loading: true }; Promise.all(terms.map(function (q) { return api('/api/mail?action=search&q=' + encodeURIComponent(q)); })).then(function (rs) { var bad = rs.find(function (x) { return x.configured === false || x.error; }); var seen = {}, list = []; rs.forEach(function (x) { (x.messages || []).forEach(function (e) { if (!seen[e.uid]) { seen[e.uid] = 1; list.push(e); } }); }); list.sort(function (a, b) { return a.date < b.date ? 1 : -1; }); cache[m.id] = bad ? { error: bad.configured === false ? 'unconfigured' : bad.error } : { list: list }; if (location.hash === '#matter=' + m.id) render(); }); return '<p class="meta">Searching the mailbox for ' + terms.map(esc).join(' or ') + '…</p>'; }
+    if (!c) { cache[m.id] = { loading: true }; Promise.all(terms.map(function (q) { return api('/api/mail?action=search&q=' + encodeURIComponent(q)); })).then(function (rs) { var bad = rs.find(function (x) { return x.configured === false || x.error; }); var seen = {}, list = []; rs.forEach(function (x) { (x.messages || []).forEach(function (e) { if (!seen[e.uid]) { seen[e.uid] = 1; list.push(e); } }); }); list.sort(function (a, b) { return a.date < b.date ? 1 : -1; }); cache[m.id] = bad ? { error: bad.configured === false ? 'unconfigured' : bad.error } : { list: list }; if (location.hash === '#matter=' + m.id || location.hash === '#file=' + m.id) render(); }); return '<p class="meta">Searching the mailbox for ' + terms.map(esc).join(' or ') + '…</p>'; }
     if (c.loading) return '<p class="meta">Searching the mailbox…</p>';
     if (c.error) return c.error === 'unconfigured' ? '<p class="meta">Connect the info@ mailbox (Company settings → Email) to see this matter’s emails here.</p>' : '<div class="callout p-red">' + esc(c.error) + '</div>';
     return '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px"><span class="meta">Emails in info@ that mention ' + terms.map(function (t) { return '<b>' + esc(t) + '</b>'; }).join(' or ') + '. Put the matter reference in your email subjects so replies are found too.</span><button class="btn sm" data-act="matter-mail-refresh" data-matter="' + m.id + '">Search again</button></div><div class="list">' +
@@ -1985,7 +1986,7 @@ function renderNav(cur) {
     var g = [];
     var push = function (grp, items) { if (items.length) g.push([grp, items.slice(0, 8)]); };
     push('Clients', S.clients.filter(function (c) { return has(c.name, c.contact_person, c.email, c.id_or_reg_no) || phone(c.phone); }).map(function (c) { return ['#client=' + c.id, c.name, [c.contact_person, c.phone, c.email].filter(Boolean).join(' · ')]; }));
-    push('Matters', S.matters.filter(function (m) { return has(m.ref, m.title, m.case_no, m.other_party, m.dispute_type); }).map(function (m) { return ['#matter=' + m.id, m.ref + ' · ' + m.title, [m.case_no, m.stage, clientName(m.client_id)].filter(Boolean).join(' · ')]; }));
+    push('Matters', S.matters.filter(function (m) { return has(m.ref, m.title, m.case_no, m.other_party, m.dispute_type, m.file_no); }).map(function (m) { return ['#file=' + m.id, (m.file_no ? m.file_no + ' · ' : '') + m.title, [m.case_no, m.stage, clientName(m.client_id)].filter(Boolean).join(' · ')]; }));
     push('Enquiries', S.leads.filter(function (l) { return has(leadName(l), l.email, l.subject, l.service, l.message) || phone(l.phone); }).map(function (l) { return ['lead:' + l.id, leadName(l), [FORMS[l.form], leadLabel(l.status), fmt(l.created_at)].join(' · ')]; }));
     push('Invoices & quotes', S.invoices.filter(function (i) { return has(i.number) || has(clientName(i.client_id)) && n.length > 3; }).map(function (i) { return ['doc:invoice:' + i.id, 'Invoice ' + i.number, clientName(i.client_id) + ' · ' + R2(invTotal(i)) + ' · ' + invState(i).label]; }).concat(S.quotes.filter(function (x) { return has(x.number); }).map(function (x) { return ['doc:quote:' + x.id, 'Quote ' + x.number, clientName(x.client_id)]; })));
     push('Hearings', S.hearings.filter(function (h) { return has(h.employee_name, h.charges); }).map(function (h) { return ['hearing:' + h.id, 'Hearing: ' + h.employee_name, clientName(h.client_id) + (h.starts_at ? ' · ' + fmt(h.starts_at) : '')]; }));
@@ -2751,7 +2752,7 @@ function renderNav(cur) {
     var s = isQ ? quoteState(d) : invState(d);
     var ribbon = isQ ? (s.key === 'accepted' || s.key === 'invoiced' ? [s.label.toUpperCase(), '#2e7d32'] : s.key === 'declined' ? ['DECLINED', '#b3261e'] : null) : (s.key === 'paid' ? ['PAID', '#2e7d32'] : s.key === 'overdue' ? ['OVERDUE', '#b3261e'] : null);
     var meta = isQ ? [['Quote #', d.number], ['Quote date', fmt(d.issue_date)], d.valid_until ? ['Expiry date', fmt(d.valid_until)] : null, d.reference ? ['Reference #', d.reference] : null] : [['Invoice #', d.number], ['Invoice date', fmt(d.issue_date)], d.payment_terms ? ['Terms', (TERMS.find(function (x) { return x[0] === d.payment_terms; }) || [0, d.payment_terms])[1]] : null, d.due_date ? ['Due date', fmt(d.due_date)] : null, d.order_number ? ['Order number', d.order_number] : null];
-    if (m) meta.push(['Matter', m.ref]);
+    if (m) meta.push(['Our ref', m.file_no || m.ref]);
     var inner = '<tr><td style="padding:26px 36px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font-family:Arial,sans-serif;font-size:22px;font-weight:bold;letter-spacing:1px;color:#16203b">' + (isQ ? 'QUOTE' : (st.vat_registered ? 'TAX INVOICE' : 'INVOICE')) + '</td>' +
       (isQ ? '' : '<td align="right" style="font-family:Arial,sans-serif;font-size:12px;color:#666">Balance due<br><b style="font-size:20px;color:#16203b">' + R2(bal) + '</b></td>') + '</tr></table></td></tr>' +
       '<tr><td style="padding:18px 36px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;font-size:13.5px;color:#1d1d1d"><tr>' +
@@ -3602,7 +3603,7 @@ function renderNav(cur) {
   }
   function compose(to, subject) {
     var ctx = composeContext(), st = S.settings || {};
-    var defSubject = subject || (ctx.matter ? ctx.matter.ref + ' – ' + ctx.matter.title : 'Labour Law Alliance');
+    var defSubject = subject || (ctx.matter ? (ctx.matter.file_no || ctx.matter.ref) + ' – ' + ctx.matter.title : 'Labour Law Alliance');
     openForm({
       title: 'New email', saveLabel: 'Send',
       fields: [
@@ -3721,6 +3722,139 @@ function renderNav(cur) {
       del: isNew ? null : async function () { var r = await sb.from('appointments').delete().eq('id', a.id); if (r.error) return dbErr(r); S.appts = S.appts.filter(function (x) { return x.id !== a.id; }); render(); setTimeout(function () { flash('Appointment deleted.'); }, 80); }
     });
   };
+
+  /* =====================================================================
+     PHASE 12: client codes, file numbers and the Files cabinet
+     ===================================================================== */
+  function fileNo(m) { return m ? (m.file_no || m.ref) : ''; }
+  matterTerms = function (m) { return [m.file_no, m.ref, m.case_no].filter(function (x) { return x && x.length >= 5 && !/^(—|-|not yet)/i.test(x); }); };
+  var STAGE_TINT = { Intake: '#7a8aa6', Referred: '#3d7fc4', Conciliation: '#c48a1d', Arbitration: '#c45a1d', Award: '#7a4fc4', 'Review / enforce': '#b33a6b', Closed: '#5f6b62' };
+  function lastTouch(m) {
+    var t = [m.updated_at, m.created_at, m.pipeline_moved_at].concat(S.activity.filter(function (a) { return a.matter_id === m.id; }).map(function (a) { return a.at; })).concat(S.docs.filter(function (d) { return d.matter_id === m.id; }).map(function (d) { return d.created_at; })).filter(Boolean).sort().pop();
+    return t;
+  }
+
+  /* ----- Files cabinet: a drawer per client, a folder per matter ----- */
+  V.files = function () {
+    var q = (S.ui.filesQ || '').toLowerCase(), show = S.ui.filesShow || 'open';
+    var clients = S.clients.filter(function (c) { return !c.anonymised_at; }).map(function (c) {
+      var ms = S.matters.filter(function (m) { return m.client_id === c.id && (show === 'all' || (show === 'open' ? m.stage !== 'Closed' : m.stage === 'Closed')); }).sort(function (a, b) { return (a.file_seq || 0) - (b.file_seq || 0); });
+      var hay = (c.name + ' ' + (c.client_code || '') + ' ' + (c.contact_person || '') + ' ' + ms.map(function (m) { return [m.file_no, m.ref, m.title, m.case_no, m.other_party].join(' '); }).join(' ')).toLowerCase();
+      return { c: c, ms: ms, hit: !q || hay.indexOf(q) >= 0 };
+    }).filter(function (x) { return x.hit && (x.ms.length || show !== 'closed') && (x.ms.length || !q || (x.c.name + ' ' + (x.c.client_code || '')).toLowerCase().indexOf(q) >= 0); })
+      .sort(function (a, b) { return (a.c.client_code || a.c.name) < (b.c.client_code || b.c.name) ? -1 : 1; });
+    var total = S.matters.filter(function (m) { return m.stage !== 'Closed'; }).length;
+    return head('Practice', 'Client files', 'Every client has a code and every matter its own file number. Open a folder to see the whole case: documents, emails, notes, the pipeline, dates and money, in one place.', '<button class="btn pri" data-act="new-matter">Open a new file</button>') +
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><input type="search" id="files-q" placeholder="Search a file number, client, case number or other party" value="' + esc(S.ui.filesQ || '') + '" style="flex:1;min-width:240px"><div class="subtabs" style="margin:0">' + [['open', 'Open files'], ['closed', 'Closed'], ['all', 'All']].map(function (x) { return '<button data-filesshow="' + x[0] + '" class="' + (x[0] === show ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div><span class="meta">' + total + ' open file' + (total === 1 ? '' : 's') + ' · ' + S.clients.length + ' client' + (S.clients.length === 1 ? '' : 's') + '</span></div>' +
+      (clients.length ? '<div class="cabinet">' + clients.map(function (x) {
+        var c = x.c;
+        return '<section class="drawer"><div class="drawer-h"><span class="drawer-code">' + esc(c.client_code || '—') + '</span><a href="#client=' + c.id + '" class="drawer-name">' + esc(c.name) + '</a><button class="btn sm" data-act="new-matter" data-client="' + c.id + '" title="Open a new file for this client">+ File</button></div>' +
+          '<div class="drawer-b">' + (x.ms.length ? x.ms.map(function (m) {
+            var docs = S.docs.filter(function (d) { return d.matter_id === m.id; }).length, open = S.tasks.filter(function (t) { return t.matter_id === m.id && t.status === 'open'; }).length, p = typeof pipe === 'function' ? pipe(m.pipeline) : null;
+            return '<a class="folder" href="#file=' + m.id + '" style="--tint:' + (STAGE_TINT[m.stage] || '#7a8aa6') + '"><span class="folder-tab">' + esc(fileNo(m)) + '</span><span class="folder-body"><b>' + esc(m.title) + '</b><span class="meta">' + esc([m.case_no, m.forum].filter(Boolean).join(' · ') || m.dispute_type || '') + '</span><span class="folder-meta"><span class="pill" style="border-color:var(--tint)">' + esc(m.stage) + '</span>' + (p ? '<span>' + esc(m.pipeline_stage || '') + '</span>' : '') + '<span>📎 ' + docs + '</span>' + (open ? '<span>☐ ' + open + '</span>' : '') + '<span>' + fmt(lastTouch(m)) + '</span></span></span></a>';
+          }).join('') : '<p class="meta" style="margin:6px 4px">No ' + (show === 'closed' ? 'closed ' : '') + 'files yet.</p>') + '</div></section>';
+      }).join('') + '</div>' : empty(q ? 'No file matches “' + esc(S.ui.filesQ) + '”.' : 'No clients yet.'));
+  };
+  document.addEventListener('input', function (e) { if (e.target.id !== 'files-q') return; S.ui.filesQ = e.target.value; clearTimeout(S.filesT); S.filesT = setTimeout(function () { render(); var n = $('files-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-filesshow]'); if (!b) return; S.ui.filesShow = b.dataset.filesshow; render(); });
+
+  /* ----- The case file: #file=matterId ----- */
+  var FILE_TABS = ['Timeline', 'Documents', 'Correspondence', 'Notes', 'Dates & tasks', 'Money'];
+  var FILE_FOLDERS = ['Client documents', 'Correspondence', 'CCMA & Labour Court', 'Evidence', 'Client agreements', 'Contracts', 'General'];
+  function fileIcon(name, mime) { var n = (name || '').toLowerCase(); if (/pdf$/.test(n) || /pdf/.test(mime || '')) return '📕'; if (/\.(png|jpe?g|gif|webp|heic)$/.test(n) || /image/.test(mime || '')) return '🖼️'; if (/\.(docx?|rtf|odt)$/.test(n)) return '📘'; if (/\.(xlsx?|csv)$/.test(n)) return '📗'; if (/\.(html?)$/.test(n)) return '📄'; if (/\.(mp3|m4a|wav|ogg)$/.test(n)) return '🎙️'; return '📎'; }
+  function fileTimeline(m) {
+    var items = [], push = function (at, ic, title, sub, href) { if (at) items.push({ at: at, ic: ic, t: title, s: sub || '', h: href || '' }); };
+    push(m.created_at, '📂', 'File opened: ' + fileNo(m), m.dispute_type || '');
+    S.activity.filter(function (a) { return a.matter_id === m.id && !/^Matter opened/.test(a.summary || ''); }).forEach(function (a) { push(a.at, a.action === 'stage' ? '➡️' : a.entity === 'payments' ? '💰' : a.entity === 'invoices' ? '🧾' : a.entity === 'documents' ? '📎' : a.entity === 'tasks' ? '☑️' : '•', nameify(a.summary), staffName(a.actor)); });
+    (S.notes[m.id] || []).forEach(function (n) { var isMail = /^Email sent to /.test(n.body); push(n.created_at, isMail ? '✉️' : '📝', isMail ? n.body.split('\n')[0] + (/\nSubject: (.*)/.test(n.body) ? ' · ' + n.body.match(/\nSubject: (.*)/)[1] : '') : 'File note: ' + n.body.slice(0, 140), ''); });
+    S.appts.filter(function (a) { return a.matter_id === m.id; }).forEach(function (a) { push(a.starts_at, '📅', a.title, kindLabel(a.kind) + ' · ' + a.status + (a.location ? ' · ' + a.location : '')); });
+    S.hearings.filter(function (h) { return h.matter_id === m.id && h.starts_at; }).forEach(function (h) { push(h.starts_at, '⚖️', 'Hearing: ' + h.employee_name, h.status); });
+    S.deadlines.filter(function (d) { return d.matter_id === m.id; }).forEach(function (d) { push(d.due_date, d.done ? '✅' : '⏰', 'Deadline: ' + d.title, d.done ? 'Done' : 'Due'); });
+    var mail = (S.mailSearch || {})[m.id]; if (mail && mail.list) mail.list.forEach(function (x) { push(x.date, '📨', 'Email: ' + x.subject, (x.from && x.from[0] ? (x.from[0].name || x.from[0].address) : '')); });
+    items.sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    var now = new Date(), groups = {}, order = [];
+    items.forEach(function (i) { var d = new Date(i.at), k = d > now ? 'Coming up' : d.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(i); });
+    if (order.indexOf('Coming up') > 0) { order.splice(order.indexOf('Coming up'), 1); order.unshift('Coming up'); }
+    return items.length ? order.map(function (k) { return '<div class="tl-group"><h4>' + esc(k) + '</h4>' + groups[k].map(function (i) { return '<div class="tl-item"><span class="tl-ic">' + i.ic + '</span><div class="grow"><div>' + esc(i.t) + '</div>' + (i.s ? '<div class="meta">' + esc(i.s) + '</div>' : '') + '</div><span class="mono meta">' + fmt(i.at) + '</span></div>'; }).join('') + '</div>'; }).join('') : empty('Nothing in this file yet.');
+  }
+  function fileDocs(m) {
+    var ds = S.docs.filter(function (d) { return d.matter_id === m.id; }), sel = S.ui.fileFolder || 'All';
+    var folders = FILE_FOLDERS.concat(FOLDERS).filter(function (f, i, a) { return a.indexOf(f) === i; });
+    var counts = {}; ds.forEach(function (d) { counts[d.folder] = (counts[d.folder] || 0) + 1; });
+    var shown = sel === 'All' ? ds : ds.filter(function (d) { return d.folder === sel; });
+    return '<label class="dropzone" id="file-drop" data-matter="' + m.id + '"><input type="file" id="file-up" multiple hidden><span style="font-size:28px">⬆</span><b>Drop files here or click to upload</b><span class="meta">Up to 25 MB each · saved to this file' + (sel !== 'All' ? ' in “' + esc(sel) + '”' : '') + '</span><span class="meta" style="display:flex;gap:6px;align-items:center;justify-content:center" onclick="event.preventDefault();event.stopPropagation()">Folder: <select id="file-up-folder" style="width:auto;padding:4px 8px">' + folders.map(function (f) { return '<option' + ((sel === 'All' ? 'Correspondence' : sel) === f ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></span><span id="file-up-msg" class="meta"></span></label>' +
+      '<div class="chips" style="margin:14px 0">' + ['All'].concat(folders.filter(function (f) { return counts[f]; })).map(function (f) { return '<button class="chip' + (f === sel ? ' on' : '') + '" data-filefolder="' + esc(f) + '">' + esc(f) + ' <span class="meta">' + (f === 'All' ? ds.length : counts[f]) + '</span></button>'; }).join('') + '</div>' +
+      (shown.length ? '<div class="doc-grid">' + shown.map(function (d) { return '<div class="doc-card"><button class="doc-open" data-act="doc-open" data-id="' + d.id + '" title="Open"><span class="doc-ic">' + fileIcon(d.name, d.mime) + '</span><b>' + esc(d.name) + '</b><span class="meta">' + esc(d.folder) + ' · ' + fmt(d.created_at) + (d.size_bytes ? ' · ' + fileSize(d.size_bytes) : '') + '</span></button><button class="btn sm danger" data-act="doc-del" data-id="' + d.id + '" aria-label="Delete ' + esc(d.name) + '">Delete</button></div>'; }).join('') + '</div>' : empty(sel === 'All' ? 'No documents in this file yet. Drop the first one above.' : 'Nothing in “' + esc(sel) + '” yet.'));
+  }
+  function fileCorrespondence(m) {
+    var c = byId(S.clients, m.client_id) || {}, sent = (S.notes[m.id] || []).filter(function (n) { return /^Email sent to /.test(n.body); });
+    return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' + (c.email ? '<button class="btn pri" data-act="compose" data-to="' + esc(c.email) + '" data-subject="' + esc(fileNo(m) + ' – ' + m.title) + '">Email the client</button>' : '') + '<span class="meta" style="align-self:center">Emails that mention <b>' + esc(fileNo(m)) + '</b>' + (m.case_no ? ' or the case number' : '') + ' are filed here automatically. Ask clients to quote the file number.</span></div>' +
+      '<h3 style="margin:0 0 8px">In the mailbox</h3>' + matterEmails(m) +
+      (sent.length ? '<h3 style="margin:18px 0 8px">Sent from the CRM</h3><div class="list">' + sent.map(function (n) { var lines = n.body.split('\n'); return '<div class="row"><span class="tl-ic">✉️</span><div class="grow"><b>' + esc(lines[0]) + '</b><div class="meta">' + esc((lines[1] || '').replace(/^Subject: /, '')) + ' · ' + fmtDT(n.created_at) + '</div></div></div>'; }).join('') + '</div>' : '');
+  }
+  function fileNotes(m) {
+    var ns = (S.notes[m.id] || []).filter(function (n) { return !/^Email sent to /.test(n.body); });
+    return '<form id="fnote-form" class="f" style="grid-template-columns:1fr" data-matter="' + m.id + '"><div class="fld"><label for="fnote-body">Add a file note</label><textarea id="fnote-body" placeholder="Call with client, advice given, instructions received…"></textarea></div><div><button class="btn pri" type="submit">Save note</button></div></form>' +
+      '<div class="list" style="margin-top:12px">' + (ns.map(function (n) { return '<div class="row"><span class="tl-ic">📝</span><div class="grow"><div class="meta">' + fmtDT(n.created_at) + '</div><div style="white-space:pre-wrap">' + esc(n.body) + '</div></div></div>'; }).join('') || empty('No file notes yet.')) + '</div>';
+  }
+  function fileDates(m) {
+    var as = S.appts.filter(function (a) { return a.matter_id === m.id; }).sort(function (a, b) { return D(a.starts_at) - D(b.starts_at); });
+    var ds = S.deadlines.filter(function (d) { return d.matter_id === m.id; }), hs = S.hearings.filter(function (h) { return h.matter_id === m.id; });
+    return '<div class="grid g2" style="align-items:start"><div><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Appointments & hearings</h3><button class="btn sm" data-act="new-appt" data-matter="' + m.id + '">+ Appointment</button></div><div class="list">' + (as.map(function (a) { return '<div class="row" style="align-items:center">' + dateBox(a.starts_at) + '<div class="grow"><a href="#" data-appt="' + a.id + '"><b>' + esc(a.title) + '</b></a><div class="meta">' + fmtT(a.starts_at) + ' · ' + esc(a.location || kindLabel(a.kind)) + '</div></div>' + pill(a.status) + '</div>'; }).join('') + hs.map(function (h) { return '<div class="row"><span class="tl-ic">⚖️</span><div class="grow"><a href="#" data-act="open-hearing" data-id="' + h.id + '"><b>Hearing: ' + esc(h.employee_name) + '</b></a><div class="meta">' + (h.starts_at ? fmtDT(h.starts_at) : 'No date') + '</div></div></div>'; }).join('') || '<p class="meta">None yet.</p>') + '</div>' +
+      '<h3 style="margin:16px 0 0">Deadlines</h3><div class="list">' + (ds.map(function (d) { return '<div class="row" style="align-items:center">' + dateBox(d.due_date) + '<div class="grow"><b' + (d.done ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + esc(d.title) + '</b></div>' + (d.done ? pill('Done', 'p-green') : urg(daysLeft(d.due_date))) + '</div>'; }).join('') || '<p class="meta">None.</p>') + '</div></div>' +
+      '<div><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Tasks</h3><button class="btn sm" data-act="new-task" data-matter="' + m.id + '">+ Task</button></div>' + taskList(S.tasks.filter(function (t) { return t.matter_id === m.id; }), true) + '</div></div>';
+  }
+  function fileMoney(m) { return (typeof profitStrip === 'function' ? profitStrip(m) : '') + matterBilling(m); }
+  function filePage(id) {
+    var m = byId(S.matters, id); if (!m) return empty('That file was not found. <a href="#files">All files</a>');
+    if (!S.notes[m.id]) loadNotes(m.id).then(function () { if (location.hash === '#file=' + m.id) render(); });
+    var c = byId(S.clients, m.client_id) || {}, tab = S.ui.fileTab || 'Timeline', p = typeof pipe === 'function' ? pipe(m.pipeline) : null;
+    var counts = { Documents: S.docs.filter(function (d) { return d.matter_id === m.id; }).length, Notes: (S.notes[m.id] || []).filter(function (n) { return !/^Email sent to /.test(n.body); }).length, 'Dates & tasks': S.tasks.filter(function (t) { return t.matter_id === m.id && t.status === 'open'; }).length };
+    var body = tab === 'Documents' ? fileDocs(m) : tab === 'Correspondence' ? fileCorrespondence(m) : tab === 'Notes' ? fileNotes(m) : tab === 'Dates & tasks' ? fileDates(m) : tab === 'Money' ? fileMoney(m) : fileTimeline(m);
+    if (tab === 'Timeline' && !(S.mailSearch || {})[m.id] && S.mail && S.mail.state !== 'unconfigured') matterEmails(m);
+    var who = S.staff.find(function (s) { return s.email === m.assigned_email; });
+    return '<div><a href="#files">← All files</a></div>' +
+      '<div class="casefile" style="--tint:' + (STAGE_TINT[m.stage] || '#7a8aa6') + '"><div class="casefile-tab">' + esc(fileNo(m)) + '</div><div class="casefile-in">' +
+      '<div class="casefile-top"><div><div class="meta">Client <a href="#client=' + c.id + '">' + esc(c.client_code || '') + ' · ' + esc(c.name || '') + '</a></div><h1 style="margin:4px 0">' + esc(m.title) + '</h1><div class="meta">' + esc([m.dispute_type, m.forum, m.case_no ? 'Case ' + m.case_no : '', 'acting for the ' + m.acting_for, who ? 'Attorney: ' + (who.full_name || who.email) : '', 'Opened ' + fmt(m.created_at), 'Ref ' + m.ref].filter(Boolean).join(' · ')) + '</div></div>' +
+      '<div class="casefile-actions"><button class="btn pri" data-act="file-upload" data-id="' + m.id + '">Upload</button>' + (c.email ? '<button class="btn" data-act="compose" data-to="' + esc(c.email) + '" data-subject="' + esc(fileNo(m) + ' – ' + m.title) + '">Email client</button>' : '') + '<button class="btn" data-filetab="Notes">File note</button><button class="btn" data-act="new-task" data-matter="' + m.id + '">Task</button><a class="btn" href="#matter=' + m.id + '">Open matter</a></div></div>' +
+      '<div class="casefile-stats"><span>' + stagePill(m.stage) + '</span>' + (p ? '<span class="meta">Pipeline: <b>' + esc(p.name) + '</b> · ' + esc(m.pipeline_stage || '') + '</span>' : '') + (m.next_date ? '<span class="meta">Next: <b>' + esc(m.next_step || '') + '</b> ' + fmt(m.next_date) + ' ' + urg(daysLeft(m.next_date)) + '</span>' : '') + '<span class="meta">📎 ' + counts.Documents + ' documents · ☐ ' + counts['Dates & tasks'] + ' open tasks</span></div>' +
+      '</div></div>' +
+      '<div class="panel"><div class="tabs" role="tablist">' + FILE_TABS.map(function (t) { return '<button role="tab" class="' + (t === tab ? 'on' : '') + '" data-filetab="' + t + '">' + t + (counts[t] ? ' <span class="meta">' + counts[t] + '</span>' : '') + '</button>'; }).join('') + '</div><div style="padding-top:14px">' + body + '</div></div>';
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-filetab]'); if (b) { S.ui.fileTab = b.dataset.filetab; render(); return; } var f = e.target.closest('[data-filefolder]'); if (f) { S.ui.fileFolder = f.dataset.filefolder; render(); } });
+  async function uploadToFile(mid, files) {
+    var m = byId(S.matters, mid), folder = ($('file-up-folder') || {}).value || 'Correspondence', msg = $('file-up-msg'), n = 0;
+    var list = Array.prototype.slice.call(files); var big = list.find(function (f) { return f.size > 26214400; }); if (big) { flash(big.name + ' is larger than 25 MB.', true); return; }
+    for (var i = 0; i < list.length; i++) { if (msg) msg.textContent = 'Uploading ' + (i + 1) + ' of ' + list.length + '…'; var err = await storeFile(list[i], { folder: folder, matter_id: m.id, client_id: m.client_id }); if (err) { flash(list[i].name + ': ' + err, true); render(); return; } n++; }
+    S.ui.fileTab = 'Documents'; render(); setTimeout(function () { flash(n + ' file' + (n === 1 ? '' : 's') + ' saved to ' + fileNo(m) + ' in “' + folder + '”.'); }, 60);
+  }
+  document.addEventListener('change', function (e) { if (e.target.id !== 'file-up' || !e.target.files.length) return; var z = $('file-drop'); uploadToFile(z.dataset.matter, e.target.files); });
+  document.addEventListener('dragover', function (e) { var z = e.target.closest && e.target.closest('#file-drop'); if (!z || !Array.prototype.includes.call(e.dataTransfer.types, 'Files')) return; e.preventDefault(); z.classList.add('over'); });
+  document.addEventListener('dragleave', function (e) { var z = e.target.closest && e.target.closest('#file-drop'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+  document.addEventListener('drop', function (e) { var z = e.target.closest && e.target.closest('#file-drop'); if (!z || !e.dataTransfer.files.length) return; e.preventDefault(); z.classList.remove('over'); uploadToFile(z.dataset.matter, e.dataTransfer.files); });
+  P2['file-upload'] = function (el) { S.ui.fileTab = 'Documents'; render(); setTimeout(function () { var i = $('file-up'); if (i) i.click(); }, 60); };
+  document.addEventListener('submit', async function (e) {
+    if (e.target.id !== 'fnote-form') return; e.preventDefault();
+    var mid = e.target.dataset.matter, body = $('fnote-body').value.trim(); if (!body) { flash('Write the note first.', true); return; }
+    var r = await sb.from('matter_notes').insert({ matter_id: mid, body: body }).select().single(); if (r.error) { flash(r.error.message, true); return; }
+    S.notes[mid] = S.notes[mid] || []; S.notes[mid].unshift(r.data); render(); setTimeout(function () { flash('File note saved to ' + fileNo(byId(S.matters, mid)) + '.'); }, 60);
+  });
+
+  /* ----- File numbers everywhere ----- */
+  var _md12 = matterDetail;
+  matterDetail = function (m) {
+    var h = _md12(m), c = byId(S.clients, m.client_id) || {};
+    var tag = '<div class="filetag"><span class="mono"><b>File ' + esc(fileNo(m)) + '</b></span><span class="meta">' + esc(c.client_code ? 'Client ' + c.client_code : '') + ' · Ref ' + esc(m.ref) + '</span><a class="btn sm pri" href="#file=' + m.id + '">Open case file</a></div>';
+    var i = h.indexOf('</div>'); return i < 0 ? h : h.slice(0, i + 6) + tag + h.slice(i + 6);
+  };
+  var _cp12 = clientPage;
+  clientPage = function (c) {
+    var h = _cp12(c), ms = S.matters.filter(function (m) { return m.client_id === c.id; });
+    var tag = '<div class="filetag"><span class="mono"><b>Client ' + esc(c.client_code || '—') + '</b></span><span class="meta">' + ms.length + ' file' + (ms.length === 1 ? '' : 's') + (ms.length ? ': ' + ms.map(function (m) { return '<a href="#file=' + m.id + '">' + esc(fileNo(m)) + '</a>'; }).join(', ') : '') + '</span><a class="btn sm" href="#files">Files</a></div>';
+    var i = h.indexOf('</div>'); return i < 0 ? h : h.slice(0, i + 6) + tag + h.slice(i + 6);
+  };
+  var _vm12 = V.matters;
+  V.matters = function () { var h = _vm12(); S.matters.forEach(function (m) { if (m.file_no) h = h.split('>' + esc(m.ref) + '<').join('>' + esc(m.file_no) + ' · ' + esc(m.ref) + '<'); }); return h; };
 
   /* ----- Shell: popovers, theme, sidebar ----- */
   function popover(html, anchor, cls) {
@@ -3848,7 +3982,7 @@ function renderNav(cur) {
   }
 
   /* ---------- Router ---------- */
-  function current() { var h = location.hash.slice(1); var ss = salesSection(h); if (ss) return ss; if (h.indexOf('matter=') === 0) return 'matters'; if (h.indexOf('client=') === 0) return 'clients'; if (h.indexOf('lead=') === 0) return 'inbox'; return V[h] ? h : 'dashboard'; }
+  function current() { var h = location.hash.slice(1); if (h.indexOf('file=') === 0) return 'files'; var ss = salesSection(h); if (ss) return ss; if (h.indexOf('matter=') === 0) return 'matters'; if (h.indexOf('client=') === 0) return 'clients'; if (h.indexOf('lead=') === 0) return 'inbox'; return V[h] ? h : 'dashboard'; }
   function render() {
     var h = location.hash.slice(1), cur = current();
     renderNav(cur);
@@ -3861,6 +3995,7 @@ function renderNav(cur) {
       if (!m) { $('view').innerHTML = empty('That matter was not found. <a href="#matters">All matters</a>'); return; }
       if (S.ui.matterTab === 'File notes' && !S.notes[m.id]) loadNotes(m.id).then(render);
       $('view').innerHTML = matterDetail(m);
+    } else if (h.indexOf('file=') === 0) { $('view').innerHTML = filePage(h.slice(5));
     } else if (salesSection(h)) { $('view').innerHTML = salesRoute(h) || empty('Not found.'); syncFoot();
     } else $('view').innerHTML = V[cur]();
     bind(); afterRender();
