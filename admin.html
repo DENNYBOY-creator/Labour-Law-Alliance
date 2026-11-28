@@ -409,6 +409,21 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 .tl-item{display:flex;gap:12px;align-items:flex-start;padding:9px 4px;border-bottom:1px solid var(--line)}
 .tl-ic{width:28px;flex:0 0 28px;text-align:center;font-size:16px}
 @media (max-width:700px){.cabinet{grid-template-columns:1fr}.casefile-in{padding:16px}}
+/* Document editor */
+#docedit{position:fixed;inset:0;z-index:38;display:flex;flex-direction:column;background:var(--bg);animation:fade .2s ease both}
+html.de-open{overflow:hidden}
+.de-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--glass-2);border-bottom:1px solid var(--line-2);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+:root[data-theme="dark"] .de-bar{background:rgba(24,31,33,.95)}
+.de-title{display:flex;flex-direction:column;min-width:180px;max-width:320px}
+.de-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.de-sel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+.de-sel select{width:auto;max-width:230px;padding-top:6px;padding-bottom:6px}
+.de-tools{display:flex;gap:3px;align-items:center;flex-wrap:wrap;padding:6px 16px;border-bottom:1px solid var(--line);background:var(--glass)}
+.tb{padding:6px 10px;border-radius:8px;border:1px solid transparent;background:none;cursor:pointer;color:var(--ink);font-size:13px;min-width:32px}
+.tb:hover{background:var(--glass-3);border-color:var(--line-2)}
+.de-tools .sep{width:1px;height:20px;background:var(--line-2);margin:0 4px}
+#de-frame{flex:1;width:100%;border:0;background:#dfe3e8}
+@media (max-width:700px){.de-bar .btn{padding:7px 10px;font-size:12.5px}.de-title{max-width:100%;width:100%}}
 </style>
 </head>
 <body>
@@ -473,6 +488,6 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/assets/js/crm.js?v=18"></script>
+<script src="/assets/js/crm.js?v=19"></script>
 </body>
 </html>
