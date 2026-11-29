@@ -3551,7 +3551,7 @@ function renderNav(cur) {
     S.askedName = true;
     openForm({
       title: force ? 'Your name' : 'What should the CRM call you?', saveLabel: 'Save',
-      fields: [{ k: 'name', label: 'Your full name', req: true, full: true, ph: 'e.g. Nomsa Maluleke' }],
+      fields: [{ k: 'name', label: 'Your full name', req: true, full: true, ph: 'e.g. Dennis Maluleke' }],
       values: { name: needsName() ? '' : (S.me.full_name || '') },
       extra: '<p class="meta full" style="margin:0">Shown in the greeting, on your account card, and next to your tasks, notes and changes. ' + (force ? '' : 'You are signed in as ' + esc(S.me.email) + '.') + '</p>',
       save: async function (d) {
