@@ -4204,6 +4204,65 @@ function renderNav(cur) {
   $('avatar-btn').addEventListener('click', function (e) { e.stopPropagation(); accountMenu(this); });
   $('me-card').addEventListener('click', function (e) { e.stopPropagation(); accountMenu(this); });
   $('search-pill').addEventListener('click', function () { openPalette(); });
+  /* =====================================================================
+     PHASE 16: Install the CRM as an app on iPhone (and Android/desktop)
+     ===================================================================== */
+  ICONS.phone = '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>';
+  var appInstall = { prompt: null };
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); appInstall.prompt = e; });
+  function appStandalone() { return window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
+  function appPlatform() {
+    var ua = navigator.userAgent || '';
+    var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    return { ios: ios, safari: ios && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua), android: /Android/.test(ua), mobile: ios || /Android|Mobile/.test(ua) };
+  }
+  var SHARE_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>';
+  function installSteps() {
+    var p = appPlatform(), url = location.origin + '/admin';
+    if (appStandalone()) return '<div class="callout p-green full"><b>✓ You are using the CRM app.</b> It opens from your home screen like any other app.</div>';
+    var iosSteps = '<ol class="inst-steps"><li>Tap the <b>Share</b> button ' + SHARE_SVG + ' at the bottom of Safari (on iPad, at the top).</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Keep the name <b>LLA CRM</b> and tap <b>Add</b>.</li><li>Open <b>LLA CRM</b> from your home screen and sign in once. It stays signed in.</li></ol>';
+    if (p.ios && p.safari) return '<div class="full"><p style="margin-top:0">Install the CRM on this iPhone in four taps:</p>' + iosSteps + '</div>';
+    if (p.ios) return '<div class="full"><p style="margin-top:0">Open this page in <b>Safari</b> first: copy the address below, paste it into Safari, then follow these steps.</p><p><code class="mono">' + esc(url) + '</code> <button type="button" class="btn sm" data-inst="copy">Copy</button></p>' + iosSteps + '</div>';
+    if (appInstall.prompt) return '<div class="full"><p style="margin-top:0">Install the CRM as an app on this device.</p><button type="button" class="btn pri" data-inst="go">Install LLA CRM</button></div>';
+    if (p.android) return '<div class="full"><p style="margin-top:0">In Chrome, tap the <b>⋮</b> menu, then <b>Add to Home screen</b> (or <b>Install app</b>).</p></div>';
+    return '<div class="full inst-qr-wrap"><div id="inst-qr" class="inst-qr" aria-label="QR code for the CRM address"></div><div><p style="margin-top:0"><b>On your iPhone:</b> open the Camera, point it at this code and tap the link. It opens the CRM in Safari.</p>' + iosSteps + '<p class="meta">Or open <code class="mono">' + esc(url) + '</code> in Safari on the iPhone.</p></div></div>';
+  }
+  function loadQr(cb) {
+    if (window.QRCode) return cb();
+    var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; s.onload = cb; s.onerror = function () { var q = $('inst-qr'); if (q) q.remove(); }; document.head.appendChild(s);
+  }
+  function showInstall() {
+    openForm({ title: 'Install the CRM on your phone', saveLabel: 'Done', fields: [], extra: installSteps() + '<p class="meta full" style="margin:0">The app is the same CRM, with its own icon and full screen. Your data stays in the CRM, not on the phone, and two-step sign-in still applies.</p>', save: async function () { return null; } });
+    var q = $('inst-qr'); if (q) loadQr(function () { try { new window.QRCode(q, { text: location.origin + '/admin', width: 168, height: 168, colorDark: '#0c1312', colorLight: '#ffffff' }); } catch (e) { q.remove(); } });
+  }
+  document.addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-shell="install"]'); if (b) { showInstall(); return; }
+    var i = e.target.closest('[data-inst]'); if (!i) return;
+    if (i.dataset.inst === 'copy') { try { await navigator.clipboard.writeText(location.origin + '/admin'); i.textContent = 'Copied'; } catch (er) { i.textContent = 'Copy failed'; } }
+    if (i.dataset.inst === 'go' && appInstall.prompt) { appInstall.prompt.prompt(); var r = await appInstall.prompt.userChoice; appInstall.prompt = null; if (r && r.outcome === 'accepted') { $('modal-root').innerHTML = ''; flash('LLA CRM is installed. Open it from your home screen or app list.'); } }
+    if (i.dataset.inst === 'later') { try { localStorage.setItem('lla_inst_hide', String(Date.now())); } catch (er) {} var bn = $('inst-banner'); if (bn) bn.remove(); }
+  });
+  /* Account menu gets "Install on iPhone" */
+  var _accountMenu = accountMenu;
+  accountMenu = function (anchor) {
+    _accountMenu(anchor);
+    var p = $('pop'); if (!p || p.dataset.kind !== 'acct' || appStandalone()) return;
+    var hr = p.querySelectorAll('hr'); var last = hr[hr.length - 1]; if (!last) return;
+    var d = document.createElement('div'); d.innerHTML = menuItem('phone', 'Install on iPhone', 'data-shell="install"'); last.parentNode.insertBefore(d.firstChild, last);
+  };
+  /* A one-time nudge on iPhone Safari, until installed or dismissed */
+  function installBanner() {
+    var p = appPlatform(); if (!p.ios || appStandalone() || $('inst-banner')) return;
+    var hid = 0; try { hid = Number(localStorage.getItem('lla_inst_hide')) || 0; } catch (e) {}
+    if (Date.now() - hid < 30 * 864e5) return;
+    var v = $('view'); if (!v || !v.firstChild) return;
+    var d = document.createElement('div'); d.id = 'inst-banner'; d.className = 'callout inst-banner';
+    d.innerHTML = '<img src="/assets/images/crm-icon-180.png" width="40" height="40" alt=""><div style="flex:1;min-width:0"><b>Put the CRM on your home screen</b><div class="meta">Opens full screen like an app.</div></div><button type="button" class="btn sm pri" data-shell="install">How</button><button type="button" class="btn sm" data-inst="later" aria-label="Not now">✕</button>';
+    v.insertBefore(d, v.firstChild);
+  }
+  var _render16 = render;
+  render = function () { var r = _render16.apply(this, arguments); try { installBanner(); } catch (e) {} return r; };
+
   function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('lla_theme', t); } catch (e) {} $('theme-ic').innerHTML = ICONS[t === 'light' ? 'moon' : 'sun']; }
   $('theme-btn').addEventListener('click', function () { setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'); });
   function toggleSide() { var on = document.documentElement.classList.toggle('mini'); try { localStorage.setItem('lla_side', on ? 'mini' : 'full'); } catch (e) {} }
